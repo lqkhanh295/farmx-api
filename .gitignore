@@ -1,9 +1,6 @@
-﻿bin/
-obj/
-.vs/
-*.user
-*.suo
-appsettings.Development.json
+﻿node_modules/
+dist/
 .env
+.env.local
 *.log
 .DS_Store
