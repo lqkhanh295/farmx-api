@@ -1,0 +1,41 @@
+name: CI - Build & Guardrails
+
+on:
+  pull_request:
+    branches: [dev, main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Block committed .env files
+        run: |
+          if git diff --name-only origin/${{ github.base_ref }}...HEAD | grep -E '(^|/)\.env($|\.(local|development|production)$)'; then
+            echo "::error::Không được commit file .env lên repo!"
+            exit 1
+          fi
+
+      - name: Check PR size (Anti AI-dump > 500 lines)
+        run: |
+          ADDED=$(git diff --numstat origin/${{ github.base_ref }}...HEAD -- ':!package-lock.json' ':!docker/init/01_schema.sql' | awk '{s+=$1} END {print s+0}')
+          echo "Total added lines (excluding lockfiles): $ADDED"
+          if [ "$ADDED" -gt 500 ]; then
+            echo "::warning::PR thêm $ADDED dòng (> 500 dòng). Vui lòng tách nhỏ PR theo từng subtask Jira để review kỹ."
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build NestJS API
+        run: npm run build
