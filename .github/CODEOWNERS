@@ -1,4 +1,10 @@
-# Khóa quyền duyệt thay đổi quy tắc làm việc & AI rules — chỉ PM/Admin được approve
+# Khóa quyền duyệt các file cốt lõi & quy tắc làm việc — chỉ PM/Admin được approve
 AGENTS.md @lqkhanh295
 CONTRIBUTING.md @lqkhanh295
 .github/ @lqkhanh295
+package.json @lqkhanh295
+package-lock.json @lqkhanh295
+prisma/ @lqkhanh295
+docker-compose.yml @lqkhanh295
+Dockerfile @lqkhanh295
+docker/ @lqkhanh295
