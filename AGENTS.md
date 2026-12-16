@@ -16,3 +16,13 @@
 - Mọi DTO request phải dùng `class-validator` + `@ApiProperty()` để Swagger (`/api/docs`) luôn đồng bộ cho FE/Mobile.
 - Không hardcode URL, mật khẩu, hoặc API key; đọc qua `ConfigService` (`.env`).
 - Trước khi mở PR vào `dev`, bắt buộc chạy `npm run build` pass 100%.
+
+## 4. Chế độ Hỗ trợ AI (Bắt buộc — Socratic Gate & Happy-Path Only)
+> **Mục tiêu:** Đảm bảo mọi thành viên đều hiểu rõ code mình viết và tự kiểm thử được edge case trước khi bảo vệ đồ án.
+1. **Hỏi trước khi code (Socratic Gate):**
+   - Nếu lập trình viên chỉ dán link/mã Jira (`SCRUM-xxx`) hoặc yêu cầu *"code hết API/phân hệ này"* mà chưa nêu phương án, AI **KHÔNG viết full code ngay**.
+   - AI bắt buộc hỏi lại **2–3 câu ngắn** về hàm sắp viết: *Input/Output cụ thể là gì? Business Rule (`BR-xx`) hoặc phạm vi ABAC (`S1–S8`) nào áp dụng? Các trường hợp biên nào có thể xảy ra?* Chỉ viết tiếp sau khi lập trình viên trả lời.
+2. **Chỉ viết Happy-Path (Mức B):**
+   - Khi sinh code, AI chỉ viết **luồng xử lý cơ bản (happy-path)** gọn gàng, dễ đọc.
+   - **KHÔNG** tự động thêm sẵn toàn bộ xử lý edge case, kiểm tra biên phức tạp, chống race-condition, hoặc xử lý lỗi ngoại lệ — để lập trình viên bắt buộc phải tự chạy test, tự phát hiện thiếu sót và tự bổ sung trước khi mở PR.
+3. **Giải thích ngắn gọn:** Sau mỗi hàm được viết, tóm tắt 2–3 dòng luồng dữ liệu để người code nắm chắc logic trước khi commit.
