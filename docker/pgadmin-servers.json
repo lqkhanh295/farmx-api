@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "FarmX PostgreSQL 16 (PostGIS)",
+      "Group": "Servers",
+      "Host": "farmx-postgres",
+      "Port": 5432,
+      "MaintenanceDB": "farmx_db",
+      "Username": "postgres",
+      "SSLMode": "prefer"
+    }
+  }
+}
