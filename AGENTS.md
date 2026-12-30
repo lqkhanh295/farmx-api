@@ -12,10 +12,13 @@
 - Vai trò `R6_CTV`: bắt buộc mask (che) CCCD, SĐT đầy đủ và thông tin công nợ/tài chính trước khi trả response.
 - Mọi thao tác ghi quan trọng phải ghi `audit_logs` và kiểm tra Business Rules (`BR-01`–`BR-22`).
 
-## 3. Quy ước API & Code
+## 3. Quy ước API, Scope Guardrails & Code (Bắt buộc)
+- **Khóa phạm vi GrowerLink (`1B + 1C` · 60 FR):** Đọc kỹ `docs/README.md` và `docs/architecture/*.md` trước khi code. **CẤM** tự ý code tính năng ngoài phạm vi (`1D` Nhật ký/PHI/Dự báo, `1E` Thu mua/Cân xe, `2A/2B` FarmOps, Blockchain, SAP).
+- **Khóa DB Schema & Chuẩn ID liên nhóm:** **KHÔNG** tự ý sửa `docker/init/01_schema.sql` hay đổi format `grower_code`, `plot_code`, `FXG1`, `FXL1` nếu chưa có Khánh (PM/DB) duyệt.
+- **1 Subtask Jira = 1 PR nhỏ (`≤ 500 dòng`):** Tuân thủ `docs/GrowerLink_Jira_Agent_Rules.md`. Chỉ làm trên các ticket có label `GrowerLink`, tuyệt đối không đụng `[ARCHIVE]`.
 - Mọi DTO request phải dùng `class-validator` + `@ApiProperty()` để Swagger (`/api/docs`) luôn đồng bộ cho FE/Mobile.
 - Không hardcode URL, mật khẩu, hoặc API key; đọc qua `ConfigService` (`.env`).
-- Trước khi mở PR vào `dev`, bắt buộc chạy `npm run build` pass 100%.
+- Trước khi mở PR vào `dev`, bắt buộc chạy `npm run build` pass 100%, tự giải thích ngắn 3 dòng luồng chạy trong PR, và cập nhật kết quả kiểm thử thực tế vào `docs/validation.md`.
 
 ## 4. Chế độ Hỗ trợ AI (Bắt buộc — Socratic Gate & Happy-Path Only)
 > **Mục tiêu:** Đảm bảo mọi thành viên đều hiểu rõ code mình viết và tự kiểm thử được edge case trước khi bảo vệ đồ án.
