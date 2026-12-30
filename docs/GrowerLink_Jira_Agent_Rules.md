@@ -28,6 +28,39 @@ Khi lập trình viên dán mã `SCRUM-xxxx` và yêu cầu hỗ trợ code:
 
 ---
 
+## 2B. Quy trình Git + Jira Khép kín (6 Bước Bắt buộc cho Agent)
+
+Mỗi khi thực hiện 1 Subtask `SCRUM-xxxx`, Agent phải chạy đúng trình tự 6 bước sau:
+
+1. **Tạo nhánh sạch từ `dev` mới nhất** *(tuyệt đối không code trực tiếp trên `main`/`dev`)*:
+   ```bash
+   git checkout dev && git pull origin dev
+   git checkout -b feat/SCRUM-xxxx-mo-ta-ngan   # hoặc fix/SCRUM-xxxx-mo-ta-ngan cho Bug
+   ```
+2. **Nhận việc & chuyển Jira sang `In Progress`:**
+   ```powershell
+   $env:TWG_AGENT_DEFAULTS='1'
+   twg jira workitem update --id SCRUM-xxxx --assignee me --status "In Progress"
+   ```
+3. **Code đúng phạm vi 1 Subtask (`≤ 500 dòng`):** Tuân thủ `AGENTS.md`, `docs/architecture/*.md`, không sửa `01_schema.sql` hay format ID liên nhóm nếu chưa được Khánh duyệt.
+4. **Kiểm chứng & ghi `docs/validation.md`:**
+   - `farmx-api` / `farmx-web`: chạy `npm run build` pass 100%.
+   - `farmx-mobile`: chạy `npx tsc --noEmit` không lỗi.
+   - Ghi 1 dòng kết quả kiểm chứng thật vào `docs/validation.md`.
+5. **Commit chuẩn & Mở PR vào `dev`:**
+   ```bash
+   git add -A
+   git commit -m "feat(<module>): [SCRUM-xxxx] mô tả ngắn gọn"
+   git push -u origin feat/SCRUM-xxxx-mo-ta-ngan
+   gh pr create --base dev --title "feat(<module>): [SCRUM-xxxx] mô tả ngắn gọn" --body "Tóm tắt 3 dòng luồng dữ liệu & kết quả verify."
+   ```
+6. **Comment link PR & chuyển Jira sang `In Review`** *(không tự chuyển `Done` — chờ Reviewer merge & QA nghiệm thu)*:
+   ```powershell
+   twg jira workitem update --id SCRUM-xxxx --status "In Review" --comment "PR opened: <URL_PR> (build PASS)" --comment-format plain
+   ```
+
+---
+
 ## 3. Bộ lệnh `twg` chuẩn cho Agent (PowerShell / Bash)
 
 > Luôn set `TWG_AGENT_DEFAULTS=1` trước khi gọi `twg`.
