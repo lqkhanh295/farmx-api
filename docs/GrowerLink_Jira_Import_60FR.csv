@@ -1,0 +1,66 @@
+Work item ID,Parent ID,Work Type,Summary,Priority,Labels,Sprint,Description
+1,,Epic,WP1 – Analysis & Core 1A Setup (Org Tree & Master Data),High,WP1 pkg-1A,Sprint 1,Thiết lập kiến trúc chuẩn định danh liên nhóm (1D/1E) và nền tảng Core 1A tối thiểu cho GrowerLink
+2,,Epic,WP2 – Growers & Cooperatives (Legal Profiles & Vietnamese Dedup),High,WP2 pkg-1B pkg-1C,Sprint 2,Hồ sơ nông hộ pháp lý chống trùng tiếng Việt không dấu và Portal Hợp tác xã
+3,,Epic,WP3 – Spatial Plot Register (PostGIS Overlap & Vector Tiles MVT),High,WP3 pkg-1B GIS,Sprint 3,Bản đồ thửa đất PostGIS kiểm tra chồng lấn có duyệt ngoại lệ và Vector Tiles render 5000 thửa dưới 3 giây
+4,,Epic,WP4 – Contracts Advances & QR Input Custody Chain,High,WP4 pkg-1C,Sprint 5,Hợp đồng bao tiêu theo thửa đất tạm ứng công nợ chuỗi bàn giao QR 3 chặng và chuyển nhượng giữa vụ
+5,,Epic,WP5 – React Native Field/Grower App Offline Sync & QA,High,WP5 mobile QA,Sprint 6,Ứng dụng React Native offline-first xác nhận QR 3 chạm trên máy RAM 2GB bộ dữ liệu 2000 nông hộ và kiểm thử NFR
+101,1,Task,[GL-1A-01] Chốt chuẩn định danh liên nhóm (grower_code plot_code lot_qr ISO 18004),Highest,WP1 pkg-1A MVP,Sprint 1,Cố định format mã nông hộ thửa đất và tem QR không chứa PII để gói 1D/1E tích hợp
+102,1,Task,[GL-1A-02] Cấu hình cây tổ chức (Company -> Province -> Region -> Station -> Area),High,WP1 pkg-1A MVP,Sprint 1,Company Admin quản lý cây tổ chức đa cấp và mã vùng hành chính
+103,1,Task,[GL-1A-03] Quản lý danh mục cây trồng & giống (Chanh leo Thanh long Dứa),High,WP1 pkg-1A MVP,Sprint 1,Quản lý crops_and_varieties và chu kỳ canh tác theo mùa vụ
+104,1,Task,[GL-1A-04] Quản lý danh mục vật tư đầu vào (Cây giống & Phân bón),High,WP1 pkg-1A MVP,Sprint 1,Quản lý input_catalog gồm đơn vị tính và đơn giá chuẩn
+105,1,Task,[GL-1A-05] Quản lý bảng giá thu mua theo vùng & mùa vụ,Medium,WP1 pkg-1A MVP,Sprint 1,Quản lý price_lists theo region crop_code grade_code và thời gian hiệu lực
+106,1,Task,[GL-1A-06] Cấu hình tham số hệ thống (ngưỡng chồng lấn % & ngưỡng fuzzy dedup),High,WP1 pkg-1A MVP,Sprint 1,Cấu hình overlap_tolerance_pct (mặc định 2%) và fuzzy_dedup_threshold (0.80) theo tenant
+107,1,Task,[GL-1A-07] Quản lý đính kèm chứng từ pháp lý & ảnh có tọa độ GPS,High,WP1 pkg-1A MVP,Sprint 1,Upload và phân quyền file CCCD giấy tờ đất ảnh thực địa kèm gps_lat/lng và timestamp
+108,1,Task,[GL-1A-08] Hệ thống thông báo SMS & App Notification cho mọi vai trò,Medium,WP1 pkg-1A MVP,Sprint 4,Gửi thông báo duyệt hợp đồng cấp phát lô vật tư và kết quả duyệt ngoại lệ qua SMS/App
+109,1,Task,[GL-1A-09] Nhật ký kiểm toán bất biến (Audit Log),High,WP1 pkg-1A MVP,Sprint 2,Ghi nhận toàn bộ thao tác tạo sửa duyệt ngoại lệ bàn giao QR và chuyển nhượng hợp đồng
+110,1,Task,[GL-1A-10] Bộ tài liệu SRS SDD DB Design Deployment Guide & User Manual,High,WP1 docs,Sprint 8,Hoàn thiện hồ sơ bảo vệ đồ án và hướng dẫn triển khai
+201,2,Task,[GL-1A-11] Quản lý người dùng & xác thực Web (JWT + Refresh Token),Highest,WP2 pkg-1A MVP,Sprint 1,Quản lý tài khoản nhân viên công ty HTX khóa tài khoản sau nhiều lần sai mật khẩu
+202,2,Task,[GL-1A-12] Đăng nhập Nông hộ & CBVT bằng SĐT + OTP + Consent NĐ13,Highest,WP2 pkg-1A MVP,Sprint 1,Xác thực OTP qua SMS/Redis và ghi nhận đồng ý xử lý dữ liệu cá nhân NĐ13
+203,2,Task,[GL-1A-13] Phân quyền RBAC (6 vai trò) & Geographic Data Scopes,Highest,WP2 pkg-1A MVP,Sprint 1,Áp dụng Guard 2 lớp lọc dữ liệu theo phạm vi Company/Region/Coop/Self trên mọi API
+204,2,Task,[GL-1A-14] Mã hóa AES-256 & che dữ liệu nhạy cảm (CCCD/Bank Masking),High,WP2 pkg-1A MVP,Sprint 2,Mã hóa national_id_enc bank_account_enc và che dữ liệu với vai trò không đủ quyền
+205,2,Task,[GL-1B-01] Đăng ký hồ sơ nông hộ pháp lý (CCCD giấy tờ đất tài khoản ngân hàng),Highest,WP2 pkg-1B MVP,Sprint 2,Đăng ký nông hộ mới gắn region/HTX và trạng thái pháp lý legal_status
+206,2,Task,[GL-1B-02] Chống trùng nông hộ chính xác (CCCD hash) & mờ tiếng Việt không dấu (pg_trgm + unaccent),Highest,WP2 pkg-1B MVP NFR,Sprint 2,Từ chối đăng ký trùng CCCD hoặc trùng tên biến thể có/không dấu tiếng Việt theo ngưỡng similarity
+207,2,Task,[GL-1B-03] Luồng yêu cầu & phê duyệt ngoại lệ trùng lặp nông hộ (duplicate_exceptions),High,WP2 pkg-1B Extended NFR,Sprint 2,Cho phép gửi yêu cầu duyệt ngoại lệ kèm lý do khi 2 nông hộ thực tế trùng tên nhưng khác người
+208,2,Task,[GL-1B-04] Sinh thẻ QR định danh nông hộ (ISO/IEC 18004 không chứa PII),High,WP2 pkg-1B MVP,Sprint 2,Tự động sinh mã FXG1 và xuất thẻ QR in ấn cho nông hộ
+209,2,Task,[GL-1B-05] Hồ sơ 360° nông hộ & quản lý trạng thái (không xóa cứng),High,WP2 pkg-1B MVP,Sprint 2,Xem tổng hợp thông tin pháp lý danh sách thửa đất hợp đồng tạm ứng và lịch sử bàn giao
+210,2,Task,[GL-1B-06] Ghi nhận lượt viếng thăm & kiểm chứng khai báo nông hộ (field_visits),High,WP2 pkg-1B MVP,Sprint 4,CBVT kiểm tra thực địa xác nhận hoặc yêu cầu bổ sung hồ sơ khai báo
+211,2,Task,[GL-1C-01] Quản lý danh mục Hợp tác xã (HTX) theo vùng,High,WP2 pkg-1C MVP,Sprint 4,Tạo quản lý HTX mã số thuế người đại diện và gắn vùng quản lý
+212,2,Task,[GL-1C-02] Portal HTX: Quản lý danh sách xã viên & thửa đất thành viên,High,WP2 pkg-1C MVP,Sprint 4,Ban quản trị HTX thêm gắn xã viên và theo dõi tổng diện tích canh tác
+213,2,Task,[GL-1C-03] Portal HTX: Nhập liệu thay mặt nông hộ không có smartphone,High,WP2 pkg-1C MVP,Sprint 4,Ghi nhận entered_on_behalf_by khi HTX đăng ký hồ sơ hoặc xác nhận nhận vật tư thay xã viên
+214,2,Task,[GL-1C-04] Dashboard tổng quan Quản lý Vùng trồng & Portal HTX,Medium,WP2 pkg-1C MVP,Sprint 4,Thống kê số nông hộ thửa đất diện tích đã đo sản lượng cam kết và dư nợ tạm ứng
+301,3,Task,[GL-1B-07] Quản lý hồ sơ thửa đất & gắn giấy tờ đất (plots),Highest,WP3 pkg-1B MVP,Sprint 3,Quản lý diện tích khai báo vs diện tích đo thực tế và hình thức quyền sử dụng đất
+302,3,Task,[GL-1B-08] Công cụ vẽ & chỉnh sửa Polygon thửa đất trên Web (MapLibre GL JS),Highest,WP3 pkg-1B MVP,Sprint 3,Vẽ ranh giới thửa đất trực tiếp trên bản đồ nền vệ tinh/OSM và tự tính diện tích ha
+303,3,Task,[GL-1B-09] Kiểm tra tính hợp lệ hình học PostGIS (ST_IsValid & tự động chuẩn hóa),Highest,WP3 pkg-1B MVP,Sprint 3,Chặn polygon tự cắt thiếu điểm hoặc ngoài phạm vi vùng trồng quản lý
+304,3,Task,[GL-1B-10] Phát hiện chồng lấn thửa đất PostGIS (ST_Intersection) theo ngưỡng dung sai,Highest,WP3 pkg-1B MVP NFR,Sprint 3,Tính diện tích và % chồng lấn với các thửa lân cận; chặn lưu nếu vượt overlap_tolerance_pct
+305,3,Task,[GL-1B-11] Luồng giải quyết cảnh báo & duyệt ngoại lệ chồng lấn (plot_overlap_exceptions),High,WP3 pkg-1B Extended NFR,Sprint 3,Cho phép CBVT chỉnh sửa ranh giới hoặc gửi yêu cầu duyệt ngoại lệ chồng lấn kèm lý do
+306,3,Task,[GL-1B-12] API PostGIS Vector Tiles MVT (/api/v1/spatial/tiles/{z}/{x}/{y}.mvt),Highest,WP3 pkg-1B MVP NFR,Sprint 3,Dùng ST_AsMVT + ST_AsMVTGeom trên geom_3857 có GIST index để trả tile nhị phân siêu nhanh
+307,3,Task,[GL-1B-13] Bản đồ vùng trồng Web render 5.000 thửa đất trong <= 3 giây,Highest,WP3 pkg-1B MVP NFR,Sprint 3,Hiển thị lớp Vector Tiles trên MapLibre GL JS lọc theo vùng/HTX/trạng thái chồng lấn và click xem popup
+308,3,Task,[GL-1B-14] Lưu & xử lý tọa độ đi bộ GPS đo ranh giới từ Mobile App,High,WP3 pkg-1B MVP,Sprint 4,Chuyển đổi chuỗi điểm GPS (track) thành Polygon hợp lệ có lọc nhiễu (Douglas-Peucker)
+309,3,Task,[GL-1B-15] Kiểm tra diện tích khai báo vs diện tích đo thực tế & cảnh báo sai lệch,Medium,WP3 pkg-1B MVP,Sprint 4,Cảnh báo khi chênh lệch giữa declared_area_ha và measured_area_ha vượt ngưỡng
+310,3,Task,[GL-1B-16] Xuất dữ liệu bản đồ GeoJSON/CSV theo vùng phục vụ kiểm tra & báo cáo,Low,WP3 pkg-1B Extended,Sprint 7,Xuất danh sách thửa đất đã xác thực theo vùng/HTX
+401,4,Task,[GL-1C-05] Tạo & quản lý hợp đồng bao tiêu theo mùa vụ và thửa đất (contracts),Highest,WP4 pkg-1C MVP,Sprint 5,Lập hợp đồng gắn chặt grower_id + plot_id + season_code + committed_tons + advance_limit
+402,4,Task,[GL-1C-06] Phê duyệt hợp đồng & ràng buộc không trùng hợp đồng hiệu lực trên cùng thửa/vụ,High,WP4 pkg-1C MVP,Sprint 5,Quy trình DRAFT -> ACTIVE kiểm tra thửa đất phải có overlap_status hợp lệ trước khi ký
+403,4,Task,[GL-1C-07] Theo dõi sản lượng cam kết & hạn mức tạm ứng còn lại theo hợp đồng,High,WP4 pkg-1C MVP,Sprint 5,Tổng hợp committed_tons và cảnh báo khi tổng tạm ứng vượt advance_limit
+404,4,Task,[GL-1C-08] [Mentor] Chuyển nhượng / cho thuê lại hợp đồng & thửa đất giữa vụ (contract_handovers),Highest,WP4 pkg-1C Mentor,Sprint 5,Xử lý nông hộ gặp sự cố giữa vụ: không xóa cứng đóng băng công nợ cũ bàn giao thửa & tạo hợp đồng kế tiếp
+405,4,Task,[GL-1C-09] [Mentor] Phê duyệt bàn giao hợp đồng & quyết toán/chuyển giao công nợ tạm ứng,High,WP4 pkg-1C Mentor,Sprint 5,Ghi nhận frozen_advance_amount và transferred_advance_amount có audit log đầy đủ
+406,4,Task,[GL-1C-10] Thủ kho phát hành lô vật tư (giống & phân bón) kèm mã QR (input_lots),Highest,WP4 pkg-1C Extended,Sprint 6,Tạo lot_code và tem QR chuẩn FXL1 không chứa PII theo dõi qty_issued và qty_remaining
+407,4,Task,[GL-1C-11] In nhãn tem QR lô vật tư (PDF batch label) cho kho công ty,Medium,WP4 pkg-1C Extended,Sprint 6,Xuất file PDF in tem QR dán thùng giống / bao phân bón
+408,4,Task,[GL-1C-12] Bàn giao Chặng 1: Kho công ty -> HTX (WAREHOUSE_TO_COOP) xác nhận QR,Highest,WP4 pkg-1C Extended,Sprint 6,Thủ kho xuất lô HTX quét QR xác nhận nhận hàng cập nhật trạng thái IN_COOP_CUSTODY
+409,4,Task,[GL-1C-13] Portal HTX: Phân bổ lô vật tư nhận được cho từng xã viên theo hợp đồng,High,WP4 pkg-1C Extended,Sprint 6,HTX chia nhỏ số lượng từ lô đã nhận gán đúng contract_id và grower_id
+410,4,Task,[GL-1C-14] Bàn giao Chặng 2: HTX -> Nông hộ (COOP_TO_GROWER) xác nhận QR,Highest,WP4 pkg-1C Extended,Sprint 6,Nông hộ quét QR xác nhận nhận vật tư (hoặc giao trực tiếp WAREHOUSE_TO_GROWER) kèm GPS & timestamp
+411,4,Task,[GL-1C-15] Tự động sinh khoản Tạm ứng vật tư (INPUT_CREDIT) khi bàn giao QR được xác nhận,Highest,WP4 pkg-1C Extended,Sprint 6,Gắn chặt custody_handover_id vào bảng advances của hợp đồng đảm bảo minh bạch khi khấu trừ
+412,4,Task,[GL-1C-16] Phê duyệt tạm ứng tiền mặt (CASH) & kiểm tra hạn mức hợp đồng,High,WP4 pkg-1C Extended,Sprint 6,Contract Officer duyệt tạm ứng tiền mặt không vượt advance_limit
+413,4,Task,[GL-1C-17] Theo dõi chuỗi lịch sử bàn giao (Chain of Custody Timeline) theo từng lô QR,High,WP4 pkg-1C Extended,Sprint 6,Hiển thị đầy đủ hành trình Kho -> HTX -> Nông hộ kèm người xác nhận thời gian và tọa độ
+414,4,Task,[GL-1C-18] Báo cáo dư nợ tạm ứng & đối chiếu công nợ sẵn sàng bàn giao cho gói 1E,Medium,WP4 pkg-1C Extended,Sprint 7,Xuất bảng tổng hợp công nợ theo nông hộ/HTX/hợp đồng làm đầu vào cho gói thu mua 1E
+501,5,Task,[GL-MOB-01] Khung App React Native (Expo) tối ưu nhẹ cho thiết bị Android RAM 2GB,Highest,WP5 mobile MVP NFR,Sprint 2,Cấu trúc navigation tối giản tối ưu bộ nhớ và kích thước bundle cho điện thoại cấu hình thấp
+502,5,Task,[GL-MOB-02] Mobile Auth: Đăng nhập OTP cho Nông hộ & Đăng nhập tài khoản cho CBVT,Highest,WP5 mobile MVP,Sprint 2,Hỗ trợ lưu phiên an toàn và màn hình đồng ý NĐ13 lần đầu
+503,5,Task,[GL-MOB-03] Mobile CBVT: Đăng ký hồ sơ nông hộ & chụp giấy tờ ở chế độ Offline,Highest,WP5 mobile MVP NFR,Sprint 4,Lưu bản ghi nông hộ và ảnh nén vào SQLite/WatermelonDB cục bộ kèm Idempotency-Key
+504,5,Task,[GL-MOB-04] Mobile CBVT: Đi bộ GPS đo chu vi thửa đất (GPS Walking) Offline,Highest,WP5 mobile MVP NFR,Sprint 4,Ghi nhận tọa độ GPS theo bước đi hiển thị polygon tạm và diện tích ước tính ngay khi mất mạng
+505,5,Task,[GL-MOB-05] Mobile CBVT: Ghi nhận lượt viếng thăm kiểm chứng (field_visits) Offline,High,WP5 mobile MVP,Sprint 4,Check-in GPS chụp ảnh hiện trường và ghi nhận kết quả xác minh hồ sơ nông hộ
+506,5,Task,[GL-MOB-06] Cơ chế Delta Sync Offline -> Online & xử lý xung đột không sinh trùng,Highest,WP5 mobile MVP NFR,Sprint 7,Đồng bộ hàng đợi nền khi có mạng dùng Idempotency-Key hiển thị trạng thái pending/synced/conflict
+507,5,Task,[GL-MOB-07] Mobile Nông hộ: Xem hợp đồng mùa vụ thẻ QR và dư nợ tạm ứng,High,WP5 mobile MVP,Sprint 6,Màn hình đơn giản chữ to hiển thị sản lượng cam kết và tổng vật tư/tiền đã tạm ứng
+508,5,Task,[GL-MOB-08] Mobile Nông hộ: Quét QR xác nhận nhận lô vật tư trong <= 3 chạm,Highest,WP5 mobile Extended NFR,Sprint 6,Luồng siêu gọn: Mở app -> Chạm Quét QR -> Xác nhận nhận hàng (<= 3 chạm) kèm GPS
+509,5,Task,[GL-MOB-09] Mobile Thông báo & lịch sử nhận vật tư của nông hộ,Medium,WP5 mobile Extended,Sprint 6,Hiển thị thông báo đẩy và lịch sử các lần đã quét nhận giống/phân bón
+510,5,Task,[GL-QA-01] Script sinh Sample Dataset (1 vùng 5 HTX 2.000 nông hộ + 5.000 thửa đất),Highest,WP5 QA NFR,Sprint 7,Tạo dữ liệu thực tế cho vùng trồng (Đắk Lắk) kèm polygon hợp lệ hợp đồng và lô QR
+511,5,Task,[GL-QA-02] Kiểm thử 4 NFR (MVT 5.000 thửa < 3s Dedup tiếng Việt Offline Sync 3 chạm RAM 2GB),Highest,WP5 QA NFR,Sprint 8,Đo đạc lập biên bản kết quả benchmark và test case tự động
+512,5,Task,[GL-QA-03] Thiết lập CI/CD Full Regression Test & Video Demo bảo vệ,High,WP5 QA,Sprint 8,Hoàn thiện pipeline kiểm thử test report và kịch bản demo dự phòng
