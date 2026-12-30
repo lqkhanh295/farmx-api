@@ -1,14 +1,35 @@
 -- ============================================================================
--- FARMX - PHYSICAL DATABASE SCHEMA (PostgreSQL 16 + PostGIS)
--- Covers all 26 Modules / 224 FRs (GĐ1, GĐ2, GĐ3 & Gói E SAP Ready)
--- Standard Base Columns per FRS Section 14.5
+-- GROWERLINK (FARMX PACKAGES 1B & 1C) - PHYSICAL DATABASE SCHEMA
+-- PostgreSQL 16 + PostGIS + pg_trgm + unaccent
+-- Scope:
+--   - Core 1A Plumbing: Org tree, Crops/Varieties/Inputs/Price lists,
+--     Users/Roles/Geographic Data Scopes, OTP, Notifications, Attachments, Audit
+--   - Package 1B: Legal Grower Register, Vietnamese Fuzzy Deduplication +
+--     Exception Approval, Spatial Plot Register (PostGIS + MVT Vector Tiles),
+--     Overlap Control + Exception Approval, Field Visits
+--   - Package 1C: Cooperative Portal, Seasonal Offtake Contracts per Plot,
+--     Mid-Season Contract/Plot Handovers (Mentor Hard Problem #1),
+--     QR Input Lots (ISO/IEC 18004, no PII), 3-Hop QR Chain of Custody,
+--     Contract Advances tied directly to confirmed handovers
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "postgis";
+CREATE EXTENSION IF NOT EXISTS "pg_trgm";
+CREATE EXTENSION IF NOT EXISTS "unaccent";
+
+-- Helper: Normalize Vietnamese text (strip diacritics, lowercase, collapse spaces)
+CREATE OR REPLACE FUNCTION normalize_vi_text(input_text TEXT)
+RETURNS TEXT
+LANGUAGE SQL
+IMMUTABLE
+STRICT
+AS $$
+    SELECT regexp_replace(lower(unaccent(trim(input_text))), '\s+', ' ', 'g');
+$$;
 
 -- ============================================================================
--- 1. NHÓM NỀN TẢNG & TỔ CHỨC (ADM, MDM, NTF, DOC) — Gói 1A
+-- 1. CORE 1A PLUMBING (ORG TREE, MASTER DATA, RBAC/GEO-SCOPE, AUDIT)
 -- ============================================================================
 
 CREATE TABLE tenants (
@@ -18,35 +39,35 @@ CREATE TABLE tenants (
     country_code VARCHAR(10) DEFAULT 'VN',
     currency_code VARCHAR(10) DEFAULT 'VND',
     timezone VARCHAR(50) DEFAULT 'Asia/Ho_Chi_Minh',
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    is_deleted BOOLEAN DEFAULT FALSE
+    overlap_tolerance_pct NUMERIC(5,2) NOT NULL DEFAULT 2.00,
+    fuzzy_dedup_threshold NUMERIC(4,3) NOT NULL DEFAULT 0.800,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 CREATE TABLE org_units (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     tenant_id UUID NOT NULL REFERENCES tenants(id),
     parent_id UUID REFERENCES org_units(id),
-    unit_type VARCHAR(20) NOT NULL CHECK (unit_type IN ('COMPANY','FACTORY','STATION','AREA')),
+    unit_type VARCHAR(20) NOT NULL CHECK (unit_type IN ('COMPANY', 'PROVINCE', 'REGION', 'STATION', 'AREA')),
     code VARCHAR(30) NOT NULL,
     name VARCHAR(150) NOT NULL,
     admin_region_code VARCHAR(30),
-    external_id VARCHAR(64),
-    source_system VARCHAR(20) DEFAULT 'FARMX',
-    version INT DEFAULT 1,
-    is_deleted BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMPTZ DEFAULT NOW(),
+    version INT NOT NULL DEFAULT 1,
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (tenant_id, code)
 );
 
 CREATE TABLE roles (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     tenant_id UUID NOT NULL REFERENCES tenants(id),
-    code VARCHAR(40) NOT NULL,
+    code VARCHAR(40) NOT NULL, -- COMPANY_ADMIN, FIELD_OFFICER, COOP_MANAGER, CONTRACT_OFFICER, WAREHOUSE_KEEPER, GROWER
     name VARCHAR(100) NOT NULL,
-    default_scope VARCHAR(10) NOT NULL, -- S1..S8
-    permissions JSONB NOT NULL DEFAULT '{}', -- RBAC matrix (Phụ lục A.1)
-    is_deleted BOOLEAN DEFAULT FALSE,
+    default_scope VARCHAR(15) NOT NULL, -- COMPANY, REGION, COOP, SELF
+    permissions JSONB NOT NULL DEFAULT '{}',
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
     UNIQUE (tenant_id, code)
 );
 
@@ -59,80 +80,57 @@ CREATE TABLE users (
     email VARCHAR(120),
     password_hash TEXT,
     full_name VARCHAR(150) NOT NULL,
-    failed_attempts INT DEFAULT 0,
+    failed_attempts INT NOT NULL DEFAULT 0,
     locked_until TIMESTAMPTZ,
-    mfa_enabled BOOLEAN DEFAULT FALSE,
-    consent_nd13 BOOLEAN DEFAULT FALSE,
+    consent_nd13 BOOLEAN NOT NULL DEFAULT FALSE,
     consent_at TIMESTAMPTZ,
-    status VARCHAR(20) DEFAULT 'ACTIVE',
-    version INT DEFAULT 1,
-    is_deleted BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMPTZ DEFAULT NOW()
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'LOCKED', 'INACTIVE')),
+    version INT NOT NULL DEFAULT 1,
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, username),
+    UNIQUE (tenant_id, phone)
 );
 
 CREATE TABLE user_role_scopes (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID NOT NULL REFERENCES users(id),
     role_id UUID NOT NULL REFERENCES roles(id),
-    scope_level VARCHAR(10) NOT NULL, -- S1..S8
-    scope_ref_ids UUID[] DEFAULT '{}', -- factory/station/area/coop IDs
+    scope_level VARCHAR(15) NOT NULL CHECK (scope_level IN ('COMPANY', 'PROVINCE', 'REGION', 'STATION', 'AREA', 'COOP', 'SELF')),
+    org_unit_ids UUID[] DEFAULT '{}',
+    coop_id UUID,
     valid_from DATE NOT NULL DEFAULT CURRENT_DATE,
     valid_to DATE,
-    is_delegation BOOLEAN DEFAULT FALSE, -- FR-ADM-12
-    approved_by UUID REFERENCES users(id)
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE audit_logs (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL,
-    actor_id UUID REFERENCES users(id),
-    action VARCHAR(50) NOT NULL,
-    entity_name VARCHAR(80) NOT NULL,
-    entity_id UUID,
-    before_data JSONB,
-    after_data JSONB,
-    correlation_id VARCHAR(64),
-    ip_address VARCHAR(45),
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE master_catalogs (
+CREATE TABLE crops_and_varieties (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     tenant_id UUID NOT NULL REFERENCES tenants(id),
-    catalog_type VARCHAR(40) NOT NULL, -- CROP, VARIETY, SEASON, SOIL_TYPE, GRADE, CERT_TYPE, PEST, TASK_CATEGORY
-    code VARCHAR(40) NOT NULL,
-    name_vi VARCHAR(150) NOT NULL,
-    name_en VARCHAR(150),
-    attributes JSONB DEFAULT '{}',
-    valid_from DATE,
-    valid_to DATE,
-    external_id VARCHAR(64),
-    source_system VARCHAR(20) DEFAULT 'FARMX',
-    sync_status VARCHAR(20) DEFAULT 'LOCAL',
-    synced_at TIMESTAMPTZ,
-    is_active BOOLEAN DEFAULT TRUE,
-    is_deleted BOOLEAN DEFAULT FALSE,
-    UNIQUE (tenant_id, catalog_type, code)
+    crop_code VARCHAR(30) NOT NULL,       -- PASSION_FRUIT, DRAGON_FRUIT, PINEAPPLE
+    crop_name VARCHAR(120) NOT NULL,
+    variety_code VARCHAR(40) NOT NULL,
+    variety_name VARCHAR(150) NOT NULL,
+    cycle_days INT,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, crop_code, variety_code)
 );
 
-CREATE TABLE materials (
+CREATE TABLE input_catalog (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     tenant_id UUID NOT NULL REFERENCES tenants(id),
-    material_type VARCHAR(30) NOT NULL CHECK (material_type IN ('SEEDLING','FERTILIZER','PESTICIDE','TOOL')),
+    input_type VARCHAR(20) NOT NULL CHECK (input_type IN ('SEEDLING', 'FERTILISER')),
     code VARCHAR(40) NOT NULL,
     name VARCHAR(150) NOT NULL,
-    uom VARCHAR(20) NOT NULL,
-    active_ingredient VARCHAR(150),
-    phi_days INT DEFAULT 0, -- Pre-Harvest Interval
-    mrl_limit NUMERIC(10,4),
-    is_banned BOOLEAN DEFAULT FALSE, -- BR-04
-    max_dose_per_ha NUMERIC(10,3),
-    external_id VARCHAR(64), -- SAP Material
-    source_system VARCHAR(20) DEFAULT 'FARMX',
-    sync_status VARCHAR(20) DEFAULT 'LOCAL',
-    synced_at TIMESTAMPTZ,
-    is_deleted BOOLEAN DEFAULT FALSE,
+    variety_id UUID REFERENCES crops_and_varieties(id),
+    uom VARCHAR(20) NOT NULL, -- TRAY, TREE, BAG, KG
+    standard_unit_price NUMERIC(14,2) NOT NULL DEFAULT 0,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (tenant_id, code)
 );
 
@@ -140,65 +138,79 @@ CREATE TABLE price_lists (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     tenant_id UUID NOT NULL REFERENCES tenants(id),
     region_id UUID REFERENCES org_units(id),
-    crop_code VARCHAR(40) NOT NULL,
+    crop_code VARCHAR(30) NOT NULL,
     grade_code VARCHAR(30) NOT NULL,
     unit_price NUMERIC(14,2) NOT NULL,
     effective_from DATE NOT NULL,
     effective_to DATE,
-    external_id VARCHAR(64), -- SAP Condition
-    source_system VARCHAR(20) DEFAULT 'FARMX',
-    is_deleted BOOLEAN DEFAULT FALSE
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE notifications (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     tenant_id UUID NOT NULL REFERENCES tenants(id),
-    user_id UUID REFERENCES users(id),
-    channel VARCHAR(20) NOT NULL, -- IN_APP, PUSH, SMS, ZALO, EMAIL
+    user_id UUID NOT NULL REFERENCES users(id),
+    channel VARCHAR(15) NOT NULL CHECK (channel IN ('APP', 'SMS')),
     title VARCHAR(200) NOT NULL,
     body TEXT NOT NULL,
-    status VARCHAR(20) DEFAULT 'PENDING',
+    ref_entity VARCHAR(50),
+    ref_id UUID,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'SENT', 'FAILED', 'READ')),
     read_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE attachments (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     tenant_id UUID NOT NULL REFERENCES tenants(id),
-    entity_name VARCHAR(60) NOT NULL,
+    entity_name VARCHAR(60) NOT NULL, -- GROWER_ID_CARD, LAND_DOC, PLOT_PHOTO, VISIT_PHOTO
     entity_id UUID NOT NULL,
     file_url TEXT NOT NULL,
-    file_type VARCHAR(30),
+    file_type VARCHAR(40),
     file_size_kb INT,
     gps_lat DOUBLE PRECISION,
     gps_lng DOUBLE PRECISION,
     captured_at TIMESTAMPTZ,
     uploaded_by UUID REFERENCES users(id),
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE audit_logs (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id),
+    actor_id UUID REFERENCES users(id),
+    action VARCHAR(60) NOT NULL,
+    entity_name VARCHAR(80) NOT NULL,
+    entity_id UUID,
+    before_data JSONB,
+    after_data JSONB,
+    correlation_id VARCHAR(64),
+    ip_address VARCHAR(45),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- ============================================================================
--- 2. VÙNG TRỒNG, NÔNG HỘ & HTX (LND, GRW, COP) — Gói 1B & 1C
+-- 2. PACKAGE 1B: GROWERS, COOPERATIVES, DEDUPLICATION & SPATIAL PLOTS
 -- ============================================================================
 
 CREATE TABLE cooperatives (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     tenant_id UUID NOT NULL REFERENCES tenants(id),
-    factory_id UUID REFERENCES org_units(id),
-    station_id UUID REFERENCES org_units(id),
+    region_id UUID NOT NULL REFERENCES org_units(id),
     code VARCHAR(30) NOT NULL,
     name VARCHAR(150) NOT NULL,
-    tax_id VARCHAR(30) UNIQUE,
-    representative VARCHAR(120),
+    tax_id VARCHAR(30),
+    representative_name VARCHAR(120),
     phone VARCHAR(20),
     address TEXT,
-    external_id VARCHAR(64), -- SAP Business Partner
-    source_system VARCHAR(20) DEFAULT 'FARMX',
-    sync_status VARCHAR(20) DEFAULT 'LOCAL',
-    status VARCHAR(20) DEFAULT 'ACTIVE',
-    version INT DEFAULT 1,
-    is_deleted BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'SUSPENDED', 'INACTIVE')),
+    version INT NOT NULL DEFAULT 1,
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, code),
+    UNIQUE (tenant_id, tax_id)
 );
 
 CREATE TABLE growers (
@@ -206,446 +218,299 @@ CREATE TABLE growers (
     tenant_id UUID NOT NULL REFERENCES tenants(id),
     user_id UUID REFERENCES users(id),
     coop_id UUID REFERENCES cooperatives(id),
-    station_id UUID REFERENCES org_units(id),
-    area_id UUID REFERENCES org_units(id),
-    cbvt_id UUID REFERENCES users(id),
-    grower_code VARCHAR(30) NOT NULL,
-    grower_type VARCHAR(30) NOT NULL, -- INDIVIDUAL, HOUSEHOLD, COOP_GROUP, ENTERPRISE
-    grower_group VARCHAR(20) DEFAULT 'LINKED', -- CORE (Nhóm 1), LINKED (Nhóm 2)
+    region_id UUID NOT NULL REFERENCES org_units(id),
+    field_officer_id UUID REFERENCES users(id),
+
+    -- Fixed cross-team identifiers (shared with 1D & 1E)
+    grower_code VARCHAR(30) NOT NULL,       -- GRW-{PROV}-{SEQ6}
+    qr_code VARCHAR(64) NOT NULL,           -- FXG1:{UUID_NO_DASH} (ISO/IEC 18004, no PII)
+
     full_name VARCHAR(150) NOT NULL,
-    cccd_tax_enc TEXT NOT NULL, -- AES-256 encrypted
-    cccd_hash VARCHAR(64) UNIQUE NOT NULL, -- BR-01 uniqueness check
+    normalized_name TEXT GENERATED ALWAYS AS (normalize_vi_text(full_name)) STORED,
+    national_id_enc TEXT NOT NULL,          -- AES-256 encrypted CCCD/CMND
+    national_id_hash VARCHAR(64) NOT NULL,  -- SHA-256 for exact dedup
     phone VARCHAR(20) NOT NULL,
-    bank_account_enc TEXT, -- AES-256 encrypted
+    bank_account_enc TEXT,
     bank_name VARCHAR(80),
-    qr_code VARCHAR(64) UNIQUE NOT NULL,
-    rank_grade VARCHAR(5), -- A, B, C
-    reputation_score INT DEFAULT 100,
-    risk_level VARCHAR(10) DEFAULT 'GREEN', -- GREEN, YELLOW, RED
-    status VARCHAR(20) DEFAULT 'ACTIVE',
-    version INT DEFAULT 1,
-    is_deleted BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    UNIQUE (tenant_id, grower_code)
+    address TEXT,
+    has_smartphone BOOLEAN NOT NULL DEFAULT TRUE,
+
+    -- Legal & verification state
+    legal_status VARCHAR(25) NOT NULL DEFAULT 'PENDING_VERIFICATION'
+        CHECK (legal_status IN ('PENDING_VERIFICATION', 'VERIFIED', 'DUPLICATE_HOLD', 'SUSPENDED')),
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE'
+        CHECK (status IN ('ACTIVE', 'INACTIVE', 'SUSPENDED', 'TRANSFERRED')),
+
+    -- Offline sync & concurrency
+    registered_by UUID REFERENCES users(id),
+    entered_on_behalf_by UUID REFERENCES users(id),
+    idempotency_key VARCHAR(64),
+    version INT NOT NULL DEFAULT 1,
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    UNIQUE (tenant_id, grower_code),
+    UNIQUE (tenant_id, qr_code),
+    UNIQUE (tenant_id, national_id_hash),
+    UNIQUE (tenant_id, idempotency_key)
 );
 
-CREATE TABLE grower_certifications (
+CREATE TABLE duplicate_exceptions (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id),
+    candidate_grower_id UUID NOT NULL REFERENCES growers(id),
+    matched_grower_id UUID NOT NULL REFERENCES growers(id),
+    match_type VARCHAR(30) NOT NULL CHECK (match_type IN ('FUZZY_NAME', 'PHONE_MATCH', 'DIACRITIC_VARIANT')),
+    similarity_score NUMERIC(4,3) NOT NULL,
+    reason TEXT NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
+    requested_by UUID NOT NULL REFERENCES users(id),
+    reviewed_by UUID REFERENCES users(id),
+    reviewed_at TIMESTAMPTZ,
+    review_note TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE plots (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     tenant_id UUID NOT NULL REFERENCES tenants(id),
     grower_id UUID NOT NULL REFERENCES growers(id),
-    cert_type VARCHAR(50) NOT NULL, -- GLOBALGAP, VIETGAP, ORGANIC...
-    cert_number VARCHAR(80) NOT NULL,
-    issuer VARCHAR(120),
-    issued_date DATE NOT NULL,
-    expiry_date DATE NOT NULL, -- BR-06: alert 90/60/30d
-    file_url TEXT,
-    status VARCHAR(20) DEFAULT 'VALID'
+    coop_id UUID REFERENCES cooperatives(id),
+    region_id UUID NOT NULL REFERENCES org_units(id),
+
+    -- Fixed cross-team identifier (shared with 1D & 1E)
+    plot_code VARCHAR(35) NOT NULL,         -- PLT-{PROV}-{COOP3}-{SEQ5}
+    plot_name VARCHAR(150),
+    land_doc_number VARCHAR(80),            -- So do / giay to dat
+    land_tenure_type VARCHAR(25) NOT NULL DEFAULT 'OWNED'
+        CHECK (land_tenure_type IN ('OWNED', 'LEASED', 'COOP_ALLOCATED', 'TRANSFERRED')),
+
+    declared_area_ha NUMERIC(10,4) NOT NULL,
+    measured_area_ha NUMERIC(10,4) NOT NULL,
+    geom GEOMETRY(Polygon, 4326) NOT NULL,
+    geom_3857 GEOMETRY(Polygon, 3857) GENERATED ALWAYS AS (ST_Transform(geom, 3857)) STORED,
+    centroid GEOMETRY(Point, 4326) GENERATED ALWAYS AS (ST_Centroid(geom)) STORED,
+
+    capture_method VARCHAR(20) NOT NULL CHECK (capture_method IN ('WEB_DRAW', 'MOBILE_GPS_WALK', 'IMPORT')),
+    overlap_status VARCHAR(25) NOT NULL DEFAULT 'CLEAR'
+        CHECK (overlap_status IN ('CLEAR', 'OVERLAP_BLOCKED', 'EXCEPTION_APPROVED')),
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE'
+        CHECK (status IN ('ACTIVE', 'INACTIVE', 'DISPUTED', 'TRANSFERRED')),
+
+    idempotency_key VARCHAR(64),
+    version INT NOT NULL DEFAULT 1,
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT chk_plot_geom_valid CHECK (ST_IsValid(geom)),
+    UNIQUE (tenant_id, plot_code),
+    UNIQUE (tenant_id, idempotency_key)
 );
 
-CREATE TABLE fields (
+CREATE TABLE plot_overlap_exceptions (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     tenant_id UUID NOT NULL REFERENCES tenants(id),
+    plot_id UUID NOT NULL REFERENCES plots(id),
+    conflicting_plot_id UUID NOT NULL REFERENCES plots(id),
+    overlap_area_ha NUMERIC(10,4) NOT NULL,
+    overlap_pct NUMERIC(5,2) NOT NULL,
+    reason TEXT NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
+    requested_by UUID NOT NULL REFERENCES users(id),
+    reviewed_by UUID REFERENCES users(id),
+    reviewed_at TIMESTAMPTZ,
+    review_note TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE field_visits (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id),
+    field_officer_id UUID NOT NULL REFERENCES users(id),
     grower_id UUID NOT NULL REFERENCES growers(id),
-    region_id UUID REFERENCES org_units(id),
-    field_code VARCHAR(30) NOT NULL,
-    land_owner_name VARCHAR(150),
-    land_origin VARCHAR(30), -- OWNED, RENTED
-    soil_type VARCHAR(40),
-    area_ha NUMERIC(10,4) NOT NULL,
-    distance_km NUMERIC(8,2),
-    geom GEOMETRY(Polygon, 4326), -- PostGIS WGS84
-    centroid GEOMETRY(Point, 4326),
-    irrigation_info JSONB DEFAULT '{}',
-    status VARCHAR(20) DEFAULT 'ACTIVE',
-    version INT DEFAULT 1,
-    is_deleted BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    UNIQUE (tenant_id, field_code)
-);
-CREATE INDEX idx_fields_geom ON fields USING GIST (geom);
-
-CREATE TABLE soil_analyses (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    field_id UUID NOT NULL REFERENCES fields(id),
-    sampled_date DATE NOT NULL,
-    ph NUMERIC(4,2),
-    organic_matter NUMERIC(5,2),
-    npk_metrics JSONB DEFAULT '{}', -- N, P2O5, K2O, Ca, Mg, CEC...
-    recommendation TEXT,
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    plot_id UUID REFERENCES plots(id),
+    visited_at TIMESTAMPTZ NOT NULL,
+    gps_point GEOMETRY(Point, 4326),
+    verification_result VARCHAR(25) NOT NULL CHECK (verification_result IN ('VERIFIED', 'NEEDS_CORRECTION', 'REJECTED')),
+    notes TEXT,
+    idempotency_key VARCHAR(64),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, idempotency_key)
 );
 
 -- ============================================================================
--- 3. HỢP ĐỒNG, ĐẦU TƯ, KHO & VƯỜN ƯƠM (CTR, INV, NUR) — Gói 1C & 2A
+-- 3. PACKAGE 1C: CONTRACTS, MID-SEASON HANDOVERS, QR INPUT CUSTODY & ADVANCES
 -- ============================================================================
 
 CREATE TABLE contracts (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     tenant_id UUID NOT NULL REFERENCES tenants(id),
     contract_no VARCHAR(40) NOT NULL,
-    contract_type VARCHAR(30) NOT NULL, -- INVEST, OFFTAKE, BOTH
-    party_type VARCHAR(30) NOT NULL, -- DN_HTX, HTX_GROWER, DN_GROWER
+    grower_id UUID NOT NULL REFERENCES growers(id),
+    plot_id UUID NOT NULL REFERENCES plots(id),
     coop_id UUID REFERENCES cooperatives(id),
-    grower_id UUID REFERENCES growers(id),
-    season_code VARCHAR(30) NOT NULL,
-    crop_code VARCHAR(40) NOT NULL,
-    committed_tons NUMERIC(12,3) NOT NULL,
-    monthly_plan JSONB DEFAULT '{}',
-    price_mode VARCHAR(20) NOT NULL, -- FIXED, MARKET, FLOOR
-    unit_price NUMERIC(14,2),
-    invest_limit NUMERIC(14,2) DEFAULT 0, -- BR-03
+    season_code VARCHAR(30) NOT NULL,       -- e.g. 2026-S1
+    crop_code VARCHAR(30) NOT NULL,
+    committed_tons NUMERIC(12,3) NOT NULL CHECK (committed_tons > 0),
+    unit_price NUMERIC(14,2) NOT NULL,
+    advance_limit NUMERIC(14,2) NOT NULL DEFAULT 0,
     valid_from DATE NOT NULL,
     valid_to DATE NOT NULL,
-    external_id VARCHAR(64),
-    status VARCHAR(20) DEFAULT 'DRAFT',
+    status VARCHAR(25) NOT NULL DEFAULT 'DRAFT'
+        CHECK (status IN ('DRAFT', 'ACTIVE', 'SUSPENDED', 'HANDED_OVER', 'COMPLETED', 'TERMINATED')),
+    created_by UUID REFERENCES users(id),
     approved_by UUID REFERENCES users(id),
-    version INT DEFAULT 1,
-    is_deleted BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMPTZ DEFAULT NOW(),
+    approved_at TIMESTAMPTZ,
+    version INT NOT NULL DEFAULT 1,
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE (tenant_id, contract_no)
 );
 
-CREATE TABLE contract_fields (
+-- Mentor Hard Problem #1: Mid-season grower disruption / transfer / sublease
+-- Preserves full audit trail & freezes/transfers advances instead of deleting records
+CREATE TABLE contract_handovers (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id),
     contract_id UUID NOT NULL REFERENCES contracts(id),
-    field_id UUID NOT NULL REFERENCES fields(id),
-    contracted_area_ha NUMERIC(10,4) NOT NULL -- BR-02: sum <= field.area_ha
+    plot_id UUID NOT NULL REFERENCES plots(id),
+    from_grower_id UUID NOT NULL REFERENCES growers(id),
+    to_grower_id UUID NOT NULL REFERENCES growers(id),
+    handover_type VARCHAR(25) NOT NULL CHECK (handover_type IN ('TRANSFER', 'SUBLEASE', 'COOP_TAKEOVER', 'COMPANY_TAKEOVER')),
+    reason TEXT NOT NULL,                   -- e.g. grower detained / force majeure / unable to cultivate
+    effective_date DATE NOT NULL,
+    frozen_advance_amount NUMERIC(14,2) NOT NULL DEFAULT 0,
+    transferred_advance_amount NUMERIC(14,2) NOT NULL DEFAULT 0,
+    new_contract_id UUID REFERENCES contracts(id),
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
+    requested_by UUID NOT NULL REFERENCES users(id),
+    approved_by UUID REFERENCES users(id),
+    approved_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE supply_orders (
+-- Fixed cross-team input lot QR registry (ISO/IEC 18004, no PII)
+CREATE TABLE input_lots (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     tenant_id UUID NOT NULL REFERENCES tenants(id),
-    order_no VARCHAR(40) NOT NULL,
-    order_level VARCHAR(20) NOT NULL, -- GROWER_REQ, HTX_CONSOLIDATED
-    parent_order_id UUID REFERENCES supply_orders(id),
-    coop_id UUID REFERENCES cooperatives(id),
-    grower_id UUID REFERENCES growers(id),
-    status VARCHAR(20) DEFAULT 'DRAFT', -- BR-13: HTX approve -> DN confirm
-    external_id VARCHAR(64), -- SAP Sales Order
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    input_id UUID NOT NULL REFERENCES input_catalog(id),
+    lot_code VARCHAR(40) NOT NULL,          -- LOT-{TYPE}-{YYMM}-{SEQ5}
+    qr_code VARCHAR(80) NOT NULL,           -- FXL1:{LOT_CODE}:{CHK4}
+    warehouse_org_unit_id UUID NOT NULL REFERENCES org_units(id),
+    issued_by UUID NOT NULL REFERENCES users(id),
+    qty_issued NUMERIC(12,3) NOT NULL CHECK (qty_issued > 0),
+    qty_remaining NUMERIC(12,3) NOT NULL CHECK (qty_remaining >= 0),
+    unit_price NUMERIC(14,2) NOT NULL,
+    manufactured_date DATE,
+    expiry_date DATE,
+    status VARCHAR(25) NOT NULL DEFAULT 'ISSUED'
+        CHECK (status IN ('ISSUED', 'IN_COOP_CUSTODY', 'ALLOCATED', 'EXHAUSTED', 'RECALLED')),
+    version INT NOT NULL DEFAULT 1,
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, lot_code),
+    UNIQUE (tenant_id, qr_code)
 );
 
-CREATE TABLE supply_order_items (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    supply_order_id UUID NOT NULL REFERENCES supply_orders(id),
-    material_id UUID NOT NULL REFERENCES materials(id),
-    quantity NUMERIC(12,3) NOT NULL,
-    unit_price NUMERIC(14,2) DEFAULT 0
-);
-
-CREATE TABLE warehouses (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    owner_type VARCHAR(20) NOT NULL, -- STATION, HTX, NURSERY
-    owner_id UUID NOT NULL,
-    code VARCHAR(30) NOT NULL,
-    name VARCHAR(120) NOT NULL
-);
-
-CREATE TABLE inventory_transactions (
+-- QR-confirmed chain of input custody: Company Warehouse -> Cooperative -> Grower
+CREATE TABLE custody_handovers (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     tenant_id UUID NOT NULL REFERENCES tenants(id),
-    warehouse_id UUID NOT NULL REFERENCES warehouses(id),
-    material_id UUID NOT NULL REFERENCES materials(id),
-    tx_type VARCHAR(20) NOT NULL, -- INBOUND, OUTBOUND, ISSUE_GROWER
-    quantity NUMERIC(12,3) NOT NULL,
-    qr_verified BOOLEAN DEFAULT FALSE, -- BR-14
-    ref_entity VARCHAR(40),
-    ref_id UUID,
-    created_by UUID REFERENCES users(id),
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    lot_id UUID NOT NULL REFERENCES input_lots(id),
+    parent_handover_id UUID REFERENCES custody_handovers(id),
+    handover_stage VARCHAR(25) NOT NULL
+        CHECK (handover_stage IN ('WAREHOUSE_TO_COOP', 'COOP_TO_GROWER', 'WAREHOUSE_TO_GROWER')),
+    from_actor_id UUID NOT NULL REFERENCES users(id),
+    to_coop_id UUID REFERENCES cooperatives(id),
+    to_grower_id UUID REFERENCES growers(id),
+    contract_id UUID REFERENCES contracts(id),
+    quantity NUMERIC(12,3) NOT NULL CHECK (quantity > 0),
+    unit_price NUMERIC(14,2) NOT NULL,
+    total_value NUMERIC(14,2) GENERATED ALWAYS AS (quantity * unit_price) STORED,
+    qr_scanned_value VARCHAR(80) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING_CONFIRM'
+        CHECK (status IN ('PENDING_CONFIRM', 'CONFIRMED', 'DISPUTED', 'CANCELLED')),
+    confirmed_by UUID REFERENCES users(id),
+    confirmed_at TIMESTAMPTZ,
+    gps_lat DOUBLE PRECISION,
+    gps_lng DOUBLE PRECISION,
+    idempotency_key VARCHAR(64),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, idempotency_key)
 );
 
+-- Advances & inputs on credit tied directly to contracts and QR custody handovers
 CREATE TABLE advances (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     tenant_id UUID NOT NULL REFERENCES tenants(id),
-    slip_no VARCHAR(40) NOT NULL,
-    advance_type VARCHAR(20) NOT NULL, -- CASH, MATERIAL, SEEDLING, SERVICE
-    grower_id UUID NOT NULL REFERENCES growers(id),
+    advance_no VARCHAR(40) NOT NULL,
     contract_id UUID NOT NULL REFERENCES contracts(id),
-    amount NUMERIC(14,2) NOT NULL,
-    remaining_amount NUMERIC(14,2) NOT NULL,
-    interest_rate NUMERIC(5,2) DEFAULT 0,
-    otp_verified BOOLEAN DEFAULT FALSE,
-    status VARCHAR(20) DEFAULT 'PENDING',
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE seedling_batches (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    batch_code VARCHAR(50) UNIQUE NOT NULL, -- Thùng -> Lô -> Patch
-    variety_code VARCHAR(40) NOT NULL,
-    nursery_id UUID REFERENCES org_units(id),
-    qty_total INT NOT NULL,
-    germination_rate NUMERIC(5,2),
-    qr_payload VARCHAR(120) UNIQUE NOT NULL,
-    assigned_field_id UUID REFERENCES fields(id),
-    external_batch_id VARCHAR(64), -- SAP Batch
-    status VARCHAR(20) DEFAULT 'IN_NURSERY',
-    created_at TIMESTAMPTZ DEFAULT NOW()
+    grower_id UUID NOT NULL REFERENCES growers(id),
+    custody_handover_id UUID REFERENCES custody_handovers(id),
+    advance_type VARCHAR(20) NOT NULL CHECK (advance_type IN ('INPUT_CREDIT', 'CASH')),
+    principal_amount NUMERIC(14,2) NOT NULL CHECK (principal_amount > 0),
+    remaining_amount NUMERIC(14,2) NOT NULL CHECK (remaining_amount >= 0),
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE'
+        CHECK (status IN ('PENDING_APPROVAL', 'ACTIVE', 'FROZEN_HANDOVER', 'SETTLED', 'CANCELLED')),
+    approved_by UUID REFERENCES users(id),
+    approved_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (tenant_id, advance_no)
 );
 
 -- ============================================================================
--- 4. CANH TÁC DAP, NHẬT KÝ, BVTV, GIÁM SÁT & DỰ BÁO (FPL, CLM, CAT, MON, FCT)
+-- 4. INDEXES (GIS MVT PERFORMANCE + VIETNAMESE FUZZY DEDUPLICATION)
 -- ============================================================================
 
-CREATE TABLE crop_processes (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    crop_code VARCHAR(40) NOT NULL,
-    name VARCHAR(150) NOT NULL,
-    version_no INT DEFAULT 1,
-    stages_dap JSONB NOT NULL, -- [{dap_day, stage, task_category, material_id, dose}]
-    is_active BOOLEAN DEFAULT TRUE
-);
+-- Spatial indexes for 5,000+ plots MVT rendering & overlap queries
+CREATE INDEX idx_plots_geom ON plots USING GIST (geom);
+CREATE INDEX idx_plots_geom_3857 ON plots USING GIST (geom_3857);
+CREATE INDEX idx_plots_tenant_region ON plots (tenant_id, region_id) WHERE is_deleted = FALSE;
 
-CREATE TABLE task_orders (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    field_id UUID NOT NULL REFERENCES fields(id),
-    process_id UUID REFERENCES crop_processes(id),
-    task_category VARCHAR(40) NOT NULL,
-    title VARCHAR(150) NOT NULL,
-    scheduled_date DATE NOT NULL,
-    dap_day INT,
-    status VARCHAR(20) DEFAULT 'PENDING',
-    assigned_to UUID REFERENCES users(id)
-);
+-- Vietnamese diacritic-normalized fuzzy deduplication index (pg_trgm)
+CREATE INDEX idx_growers_normalized_name_trgm ON growers USING GIN (normalized_name gin_trgm_ops);
+CREATE INDEX idx_growers_tenant_phone ON growers (tenant_id, phone) WHERE is_deleted = FALSE;
+CREATE INDEX idx_growers_tenant_coop ON growers (tenant_id, coop_id) WHERE is_deleted = FALSE;
 
-CREATE TABLE activity_logs (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    log_no VARCHAR(40) NOT NULL,
-    field_id UUID NOT NULL REFERENCES fields(id),
-    task_order_id UUID REFERENCES task_orders(id),
-    task_category VARCHAR(40) NOT NULL,
-    activity_date TIMESTAMPTZ NOT NULL,
-    materials_used JSONB DEFAULT '[]', -- [{material_id, qty, dose_ha, phi_days}]
-    phi_safe_date DATE, -- BR-05: max(activity_date + phi_days)
-    gps_lat DOUBLE PRECISION,
-    gps_lng DOUBLE PRECISION,
-    photo_url TEXT,
-    source_channel VARCHAR(20) NOT NULL, -- MOBILE_GROWER, MOBILE_CBVT, WEB, IOT
-    entered_by UUID NOT NULL REFERENCES users(id), -- BR-20
-    verified_by_cbvt BOOLEAN DEFAULT FALSE,
-    idempotency_key VARCHAR(64) UNIQUE, -- BR-10 offline sync
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE field_visits (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    slip_no VARCHAR(40) NOT NULL,
-    cbvt_id UUID NOT NULL REFERENCES users(id),
-    grower_id UUID NOT NULL REFERENCES growers(id),
-    field_id UUID NOT NULL REFERENCES fields(id),
-    planned_date DATE NOT NULL,
-    checkin_at TIMESTAMPTZ,
-    checkin_gps GEOMETRY(Point, 4326), -- BR-11 <= 200m
-    is_gps_valid BOOLEAN DEFAULT FALSE,
-    growth_metrics JSONB DEFAULT '{}',
-    loss_pct NUMERIC(5,2) DEFAULT 0,
-    diary_audit_status VARCHAR(20), -- MATCH, MISMATCH
-    risk_result VARCHAR(10), -- GREEN, YELLOW, RED (BR-19)
-    photo_url TEXT,
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE pest_observations (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    field_id UUID NOT NULL REFERENCES fields(id),
-    pest_code VARCHAR(40) NOT NULL,
-    severity VARCHAR(20) NOT NULL,
-    affected_pct NUMERIC(5,2),
-    ai_diagnosis JSONB,
-    photo_url TEXT,
-    observed_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE yield_forecasts (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    slip_no VARCHAR(40) NOT NULL,
-    grower_id UUID NOT NULL REFERENCES growers(id),
-    field_id UUID NOT NULL REFERENCES fields(id),
-    contract_id UUID REFERENCES contracts(id),
-    target_month DATE NOT NULL,
-    grower_reg_kg NUMERIC(12,3) DEFAULT 0,
-    theoretical_kg NUMERIC(12,3) DEFAULT 0,
-    field_adjust_pct NUMERIC(5,2) DEFAULT 0,
-    locked_kg NUMERIC(12,3) DEFAULT 0,
-    variance_pct NUMERIC(5,2) DEFAULT 0, -- BR-16 +-20% alert
-    status VARCHAR(20) DEFAULT 'DRAFT', -- LOCKED, PUSHED_SAP
-    locked_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
+-- Contract, Custody & Advance lookup indexes
+CREATE INDEX idx_contracts_grower_season ON contracts (tenant_id, grower_id, season_code) WHERE is_deleted = FALSE;
+CREATE INDEX idx_contracts_plot ON contracts (plot_id) WHERE is_deleted = FALSE;
+CREATE INDEX idx_handovers_lot_stage ON custody_handovers (lot_id, handover_stage);
+CREATE INDEX idx_handovers_grower ON custody_handovers (to_grower_id, status);
+CREATE INDEX idx_advances_contract_status ON advances (contract_id, status);
+CREATE INDEX idx_audit_logs_entity ON audit_logs (tenant_id, entity_name, entity_id, created_at DESC);
 
 -- ============================================================================
--- 5. THU MUA, CÂN, THANH TOÁN & TRUY XUẤT (HRV, PRC, STL, TRC) — Gói 1E & 3A
+-- 5. POSTGIS VECTOR TILES (MVT) FUNCTION — 5,000 PLOTS < 3 SECONDS (WP3)
 -- ============================================================================
 
-CREATE TABLE harvest_schedules (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    grower_id UUID NOT NULL REFERENCES growers(id),
-    field_id UUID NOT NULL REFERENCES fields(id),
-    requested_date DATE NOT NULL,
-    estimated_kg NUMERIC(12,3) NOT NULL,
-    phi_checked BOOLEAN NOT NULL DEFAULT FALSE, -- BR-05
-    status VARCHAR(20) DEFAULT 'PENDING'
-);
-
-CREATE TABLE collection_receipts (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    coop_id UUID NOT NULL REFERENCES cooperatives(id),
-    grower_id UUID NOT NULL REFERENCES growers(id),
-    field_id UUID NOT NULL REFERENCES fields(id),
-    collection_qr VARCHAR(64) UNIQUE NOT NULL, -- BR-14 & BR-17
-    gross_kg NUMERIC(12,3) NOT NULL,
-    collected_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE delivery_orders (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    order_no VARCHAR(40) NOT NULL,
-    coop_id UUID REFERENCES cooperatives(id),
-    factory_id UUID NOT NULL REFERENCES org_units(id),
-    vehicle_plate VARCHAR(20),
-    driver_id UUID REFERENCES users(id),
-    scheduled_arrival TIMESTAMPTZ,
-    external_po_id VARCHAR(64), -- SAP PO / Inbound Delivery
-    status VARCHAR(20) DEFAULT 'SCHEDULED'
-);
-
-CREATE TABLE produce_receipts (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    receipt_no VARCHAR(40) UNIQUE NOT NULL,
-    delivery_order_id UUID REFERENCES delivery_orders(id),
-    grower_id UUID NOT NULL REFERENCES growers(id),
-    field_id UUID NOT NULL REFERENCES fields(id),
-    contract_id UUID REFERENCES contracts(id),
-    weight_in_kg NUMERIC(12,3) NOT NULL,
-    weight_out_kg NUMERIC(12,3) NOT NULL,
-    net_kg NUMERIC(12,3) NOT NULL,
-    grade_code VARCHAR(30) NOT NULL,
-    deduction_pct NUMERIC(5,2) DEFAULT 0,
-    payable_kg NUMERIC(12,3) NOT NULL, -- BR-07
-    batch_code VARCHAR(50) UNIQUE NOT NULL, -- Traceability batch
-    scale_raw_payload JSONB,
-    external_gr_id VARCHAR(64), -- SAP GR / QM
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE settlement_statements (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    statement_no VARCHAR(40) UNIQUE NOT NULL,
-    grower_id UUID NOT NULL REFERENCES growers(id),
-    period_from DATE NOT NULL,
-    period_to DATE NOT NULL,
-    gross_amount NUMERIC(14,2) NOT NULL,
-    deduct_interest NUMERIC(14,2) DEFAULT 0, -- BR-08 order: 1. interest
-    deduct_material NUMERIC(14,2) DEFAULT 0, -- 2. material
-    deduct_cash NUMERIC(14,2) DEFAULT 0,     -- 3. cash
-    bonus_amount NUMERIC(14,2) DEFAULT 0,
-    net_payable NUMERIC(14,2) NOT NULL,
-    status VARCHAR(20) DEFAULT 'DRAFT', -- APPROVED, PAID, SYNCED_SAP
-    external_fi_id VARCHAR(64),
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE traceability_batches (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    batch_code VARCHAR(50) UNIQUE NOT NULL,
-    seedling_batch_id UUID REFERENCES seedling_batches(id),
-    field_id UUID NOT NULL REFERENCES fields(id),
-    receipt_id UUID REFERENCES produce_receipts(id),
-    public_qr_token VARCHAR(64) UNIQUE NOT NULL,
-    snapshot_json JSONB NOT NULL,
-    data_hash VARCHAR(64) NOT NULL, -- SHA-256
-    blockchain_tx_hash VARCHAR(100), -- FR-TRC-06 / FR-ADV-04
-    blockchain_network VARCHAR(40),
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- ============================================================================
--- 6. MỞ RỘNG GĐ2–GĐ3 & SAP INTEGRATION (IRR, RES, SUP, CST, ADV, INT)
--- ============================================================================
-
-CREATE TABLE irrigation_logs (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    field_id UUID NOT NULL REFERENCES fields(id),
-    water_volume_m3 NUMERIC(10,2),
-    weather_snapshot JSONB, -- Open-Meteo API
-    iot_sensor_data JSONB,  -- MQTT Mock
-    irrigated_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE labor_equipment_logs (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    field_id UUID NOT NULL REFERENCES fields(id),
-    worker_name VARCHAR(120),
-    equipment_code VARCHAR(40),
-    hours_worked NUMERIC(6,2),
-    cost_amount NUMERIC(12,2) DEFAULT 0,
-    logged_date DATE NOT NULL
-);
-
-CREATE TABLE support_tickets (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    ticket_no VARCHAR(40) UNIQUE NOT NULL,
-    grower_id UUID NOT NULL REFERENCES growers(id),
-    ticket_type VARCHAR(30) NOT NULL, -- CONSULT, COMPLAINT, SEED_WARRANTY, TRAINING
-    voice_audio_url TEXT,
-    photo_url TEXT,
-    ai_response TEXT,
-    assigned_to UUID REFERENCES users(id),
-    sla_due_at TIMESTAMPTZ,
-    status VARCHAR(20) DEFAULT 'OPEN',
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE reward_points (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    grower_id UUID NOT NULL REFERENCES growers(id),
-    points INT NOT NULL,
-    reason VARCHAR(120) NOT NULL,
-    created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE cost_ledgers (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    field_id UUID NOT NULL REFERENCES fields(id),
-    season_code VARCHAR(30) NOT NULL,
-    cost_category VARCHAR(30) NOT NULL, -- MATERIAL, LABOR, MACHINE, IRRIGATION, OVERHEAD
-    amount NUMERIC(14,2) NOT NULL,
-    esg_co2e_kg NUMERIC(12,3) DEFAULT 0, -- FR-ADV-05
-    recorded_at DATE NOT NULL
-);
-
-CREATE TABLE sap_sync_outbox (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    flow_code VARCHAR(20) NOT NULL, -- FR-INT-01..10
-    direction VARCHAR(15) NOT NULL, -- SAP_TO_FX, FX_TO_SAP
-    entity_name VARCHAR(60) NOT NULL,
-    entity_id UUID,
-    payload JSONB NOT NULL,
-    status VARCHAR(20) DEFAULT 'PENDING', -- SUCCESS, FAILED, RETRY
-    retry_count INT DEFAULT 0,
-    error_message TEXT,
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    synced_at TIMESTAMPTZ
-);
+CREATE OR REPLACE FUNCTION get_plots_mvt(z INT, x INT, y INT, p_tenant_id UUID)
+RETURNS BYTEA
+LANGUAGE SQL
+STABLE
+PARALLEL SAFE
+AS $$
+    WITH bounds AS (
+        SELECT ST_TileEnvelope(z, x, y) AS geom
+    ),
+    mvtgeom AS (
+        SELECT
+            p.id,
+            p.plot_code,
+            p.grower_id,
+            p.coop_id,
+            p.measured_area_ha,
+            p.overlap_status,
+            p.status,
+            ST_AsMVTGeom(p.geom_3857, bounds.geom, 4096, 64, true) AS geom
+        FROM plots p, bounds
+        WHERE p.tenant_id = p_tenant_id
+          AND p.is_deleted = FALSE
+          AND ST_Intersects(p.geom_3857, bounds.geom)
+    )
+    SELECT ST_AsMVT(mvtgeom.*, 'plots', 4096, 'geom') FROM mvtgeom;
+$$;

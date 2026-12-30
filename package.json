@@ -1,7 +1,7 @@
 {
-  "name": "tmp-nest",
-  "version": "0.0.1",
-  "description": "",
+  "name": "farmx-api",
+  "version": "0.1.0",
+  "description": "GrowerLink (FarmX Packages 1B & 1C) Backend API",
   "author": "",
   "private": true,
   "license": "UNLICENSED",

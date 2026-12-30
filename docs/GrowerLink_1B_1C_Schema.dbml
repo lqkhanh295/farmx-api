@@ -1,0 +1,414 @@
+// GrowerLink (FarmX Packages 1B & 1C) - 21 Tables DBML for dbdiagram.io
+Project GrowerLink {
+  database_type: "PostgreSQL"
+  Note: "GrowerLink (FarmX Packages 1B & 1C) - Grower & Spatial Plot Register + Cooperative Portal, Contracts, Advances & QR Input Custody"
+}
+
+Table tenants {
+  id uuid [pk]
+  code varchar(30) [not null, unique]
+  name varchar(150) [not null]
+  country_code varchar(10)
+  currency_code varchar(10)
+  timezone varchar(50)
+  overlap_tolerance_pct numeric(5,2)
+  fuzzy_dedup_threshold numeric(4,3)
+  created_at timestamptz
+  is_deleted boolean
+}
+
+Table org_units {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  parent_id uuid
+  unit_type varchar(20) [not null]
+  code varchar(30) [not null]
+  name varchar(150) [not null]
+  admin_region_code varchar(30)
+  version int
+  is_deleted boolean
+  created_at timestamptz
+  updated_at timestamptz
+}
+
+Table roles {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  code varchar(40) [not null]
+  name varchar(100) [not null]
+  default_scope varchar(15) [not null]
+  permissions jsonb [not null]
+  is_deleted boolean
+}
+
+Table users {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  org_unit_id uuid
+  username varchar(80)
+  phone varchar(20)
+  email varchar(120)
+  password_hash text
+  full_name varchar(150) [not null]
+  failed_attempts int
+  locked_until timestamptz
+  consent_nd13 boolean
+  consent_at timestamptz
+  status varchar(20)
+  version int
+  is_deleted boolean
+  created_at timestamptz
+  updated_at timestamptz
+}
+
+Table user_role_scopes {
+  id uuid [pk]
+  user_id uuid [not null]
+  role_id uuid [not null]
+  scope_level varchar(15) [not null]
+  org_unit_ids uuid_array
+  coop_id uuid
+  valid_from date [not null]
+  valid_to date
+  created_at timestamptz
+}
+
+Table crops_and_varieties {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  crop_code varchar(30) [not null]
+  crop_name varchar(120) [not null]
+  variety_code varchar(40) [not null]
+  variety_name varchar(150) [not null]
+  cycle_days int
+  is_active boolean
+  is_deleted boolean
+}
+
+Table input_catalog {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  input_type varchar(20) [not null]
+  code varchar(40) [not null]
+  name varchar(150) [not null]
+  variety_id uuid
+  uom varchar(20) [not null]
+  standard_unit_price numeric(14,2)
+  is_active boolean
+  is_deleted boolean
+}
+
+Table price_lists {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  region_id uuid
+  crop_code varchar(30) [not null]
+  grade_code varchar(30) [not null]
+  unit_price numeric(14,2) [not null]
+  effective_from date [not null]
+  effective_to date
+  is_deleted boolean
+}
+
+Table notifications {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  user_id uuid [not null]
+  channel varchar(15) [not null]
+  title varchar(200) [not null]
+  body text [not null]
+  ref_entity varchar(50)
+  ref_id uuid
+  status varchar(20)
+  read_at timestamptz
+  created_at timestamptz
+}
+
+Table attachments {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  entity_name varchar(60) [not null]
+  entity_id uuid [not null]
+  file_url text [not null]
+  file_type varchar(40)
+  file_size_kb int
+  gps_lat double
+  gps_lng double
+  captured_at timestamptz
+  uploaded_by uuid
+  created_at timestamptz
+}
+
+Table audit_logs {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  actor_id uuid
+  action varchar(60) [not null]
+  entity_name varchar(80) [not null]
+  entity_id uuid
+  before_data jsonb
+  after_data jsonb
+  correlation_id varchar(64)
+  ip_address varchar(45)
+  created_at timestamptz
+}
+
+Table cooperatives {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  region_id uuid [not null]
+  code varchar(30) [not null]
+  name varchar(150) [not null]
+  tax_id varchar(30)
+  representative_name varchar(120)
+  phone varchar(20)
+  address text
+  status varchar(20)
+  version int
+  is_deleted boolean
+  created_at timestamptz
+}
+
+Table growers {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  user_id uuid
+  coop_id uuid
+  region_id uuid [not null]
+  field_officer_id uuid
+  grower_code varchar(30) [not null]
+  qr_code varchar(64) [not null]
+  full_name varchar(150) [not null]
+  normalized_name text
+  national_id_enc text [not null]
+  national_id_hash varchar(64) [not null]
+  phone varchar(20) [not null]
+  bank_account_enc text
+  bank_name varchar(80)
+  address text
+  has_smartphone boolean
+  legal_status varchar(25)
+  status varchar(20)
+  registered_by uuid
+  entered_on_behalf_by uuid
+  idempotency_key varchar(64)
+  version int
+  is_deleted boolean
+  created_at timestamptz
+}
+
+Table duplicate_exceptions {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  candidate_grower_id uuid [not null]
+  matched_grower_id uuid [not null]
+  match_type varchar(30) [not null]
+  similarity_score numeric(4,3) [not null]
+  reason text [not null]
+  status varchar(20)
+  requested_by uuid [not null]
+  reviewed_by uuid
+  reviewed_at timestamptz
+  review_note text
+  created_at timestamptz
+}
+
+Table plots {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  grower_id uuid [not null]
+  coop_id uuid
+  region_id uuid [not null]
+  plot_code varchar(35) [not null]
+  plot_name varchar(150)
+  land_doc_number varchar(80)
+  land_tenure_type varchar(25)
+  declared_area_ha numeric(10,4) [not null]
+  measured_area_ha numeric(10,4) [not null]
+  geom geometry [not null]
+  geom_3857 geometry
+  centroid geometry
+  capture_method varchar(20) [not null]
+  overlap_status varchar(25)
+  status varchar(20)
+  idempotency_key varchar(64)
+  version int
+  is_deleted boolean
+  created_at timestamptz
+}
+
+Table plot_overlap_exceptions {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  plot_id uuid [not null]
+  conflicting_plot_id uuid [not null]
+  overlap_area_ha numeric(10,4) [not null]
+  overlap_pct numeric(5,2) [not null]
+  reason text [not null]
+  status varchar(20)
+  requested_by uuid [not null]
+  reviewed_by uuid
+  reviewed_at timestamptz
+  review_note text
+  created_at timestamptz
+}
+
+Table field_visits {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  field_officer_id uuid [not null]
+  grower_id uuid [not null]
+  plot_id uuid
+  visited_at timestamptz [not null]
+  gps_point geometry
+  verification_result varchar(25) [not null]
+  notes text
+  idempotency_key varchar(64)
+  created_at timestamptz
+}
+
+Table contracts {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  contract_no varchar(40) [not null]
+  grower_id uuid [not null]
+  plot_id uuid [not null]
+  coop_id uuid
+  season_code varchar(30) [not null]
+  crop_code varchar(30) [not null]
+  committed_tons numeric(12,3) [not null]
+  unit_price numeric(14,2) [not null]
+  advance_limit numeric(14,2)
+  valid_from date [not null]
+  valid_to date [not null]
+  status varchar(25)
+  created_by uuid
+  approved_by uuid
+  approved_at timestamptz
+  version int
+  is_deleted boolean
+  created_at timestamptz
+}
+
+Table contract_handovers {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  contract_id uuid [not null]
+  plot_id uuid [not null]
+  from_grower_id uuid [not null]
+  to_grower_id uuid [not null]
+  handover_type varchar(25) [not null]
+  reason text [not null]
+  effective_date date [not null]
+  frozen_advance_amount numeric(14,2)
+  transferred_advance_amount numeric(14,2)
+  new_contract_id uuid
+  status varchar(20)
+  requested_by uuid [not null]
+  approved_by uuid
+  approved_at timestamptz
+  created_at timestamptz
+}
+
+Table input_lots {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  input_id uuid [not null]
+  lot_code varchar(40) [not null]
+  qr_code varchar(80) [not null]
+  warehouse_org_unit_id uuid [not null]
+  issued_by uuid [not null]
+  qty_issued numeric(12,3) [not null]
+  qty_remaining numeric(12,3) [not null]
+  unit_price numeric(14,2) [not null]
+  manufactured_date date
+  expiry_date date
+  status varchar(25)
+  version int
+  is_deleted boolean
+  created_at timestamptz
+}
+
+Table custody_handovers {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  lot_id uuid [not null]
+  parent_handover_id uuid
+  handover_stage varchar(25) [not null]
+  from_actor_id uuid [not null]
+  to_coop_id uuid
+  to_grower_id uuid
+  contract_id uuid
+  quantity numeric(12,3) [not null]
+  unit_price numeric(14,2) [not null]
+  total_value numeric(14,2)
+  qr_scanned_value varchar(80) [not null]
+  status varchar(20)
+  confirmed_by uuid
+  confirmed_at timestamptz
+  gps_lat double
+  gps_lng double
+  idempotency_key varchar(64)
+  created_at timestamptz
+}
+
+Table advances {
+  id uuid [pk]
+  tenant_id uuid [not null]
+  advance_no varchar(40) [not null]
+  contract_id uuid [not null]
+  grower_id uuid [not null]
+  custody_handover_id uuid
+  advance_type varchar(20) [not null]
+  principal_amount numeric(14,2) [not null]
+  remaining_amount numeric(14,2) [not null]
+  status varchar(20)
+  approved_by uuid
+  approved_at timestamptz
+  created_at timestamptz
+}
+
+Ref: org_units.tenant_id > tenants.id
+Ref: org_units.parent_id > org_units.id
+Ref: users.org_unit_id > org_units.id
+Ref: user_role_scopes.user_id > users.id
+Ref: user_role_scopes.role_id > roles.id
+Ref: input_catalog.variety_id > crops_and_varieties.id
+Ref: price_lists.region_id > org_units.id
+Ref: notifications.user_id > users.id
+Ref: attachments.uploaded_by > users.id
+Ref: audit_logs.actor_id > users.id
+Ref: cooperatives.region_id > org_units.id
+Ref: growers.user_id > users.id
+Ref: growers.coop_id > cooperatives.id
+Ref: growers.region_id > org_units.id
+Ref: growers.field_officer_id > users.id
+Ref: duplicate_exceptions.candidate_grower_id > growers.id
+Ref: duplicate_exceptions.matched_grower_id > growers.id
+Ref: plots.grower_id > growers.id
+Ref: plots.coop_id > cooperatives.id
+Ref: plots.region_id > org_units.id
+Ref: plot_overlap_exceptions.plot_id > plots.id
+Ref: plot_overlap_exceptions.conflicting_plot_id > plots.id
+Ref: field_visits.field_officer_id > users.id
+Ref: field_visits.grower_id > growers.id
+Ref: field_visits.plot_id > plots.id
+Ref: contracts.grower_id > growers.id
+Ref: contracts.plot_id > plots.id
+Ref: contracts.coop_id > cooperatives.id
+Ref: contract_handovers.contract_id > contracts.id
+Ref: contract_handovers.plot_id > plots.id
+Ref: contract_handovers.from_grower_id > growers.id
+Ref: contract_handovers.to_grower_id > growers.id
+Ref: contract_handovers.new_contract_id > contracts.id
+Ref: input_lots.input_id > input_catalog.id
+Ref: input_lots.warehouse_org_unit_id > org_units.id
+Ref: input_lots.issued_by > users.id
+Ref: custody_handovers.lot_id > input_lots.id
+Ref: custody_handovers.parent_handover_id > custody_handovers.id
+Ref: custody_handovers.to_coop_id > cooperatives.id
+Ref: custody_handovers.to_grower_id > growers.id
+Ref: custody_handovers.contract_id > contracts.id
+Ref: advances.contract_id > contracts.id
+Ref: advances.grower_id > growers.id
+Ref: advances.custody_handover_id > custody_handovers.id

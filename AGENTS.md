@@ -2,7 +2,7 @@
 
 ## 1. Tech Stack bắt buộc
 - **Framework:** NestJS (TypeScript), kiến trúc **Modular Monolith** (mỗi gói/phân hệ là 1 module trong `src/modules/`).
-- **Database:** PostgreSQL 16 + PostGIS (`farmx_db`, 42 bảng chuẩn) qua **Prisma**. Với query không gian (`ST_Intersects`, `ST_DWithin`), dùng `prisma.$queryRaw`.
+- **Database:** PostgreSQL 16 + PostGIS + `pg_trgm` + `unaccent` (`farmx_db`, 22 bảng chuẩn GrowerLink Packages 1B & 1C tại `docker/init/01_schema.sql`) qua **Prisma**. Với query không gian (`ST_Intersects`, `ST_AsMVT`, `ST_Area`) và fuzzy match (`similarity`), dùng `prisma.$queryRaw`.
 - **Cache / Queue:** Redis 7 (OTP, Refresh Token, cache danh mục `MDM`, `Idempotency-Key`, BullMQ jobs).
 - **KHÔNG** tự ý cài thêm ORM/thư viện ngoài stack (không cài TypeORM, Sequelize, Mongoose...) nếu chưa được Khánh/Trung duyệt.
 
