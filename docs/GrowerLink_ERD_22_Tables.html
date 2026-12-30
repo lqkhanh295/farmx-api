@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GrowerLink (FarmX 1B &amp; 1C) — ERD 22 Tables</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --c1a: #1e293b;
+      --c1b: #15803d;
+      --c1c: #0369a1;
+      --accent: #b45309;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    header {
+      max-width: 1440px;
+      margin: 0 auto 24px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { margin: 0 0 4px; font-size: 20px; }
+    header p { margin: 0; color: var(--muted); font-size: 13px; }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #fff;
+    }
+    .b-1a { background: var(--c1a); }
+    .b-1b { background: var(--c1b); }
+    .b-1c { background: var(--c1c); }
+    .b-m  { background: var(--accent); }
+    .section {
+      max-width: 1440px;
+      margin: 0 auto 28px;
+    }
+    .section-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0 0 12px;
+      padding-left: 10px;
+      border-left: 4px solid var(--c1a);
+    }
+    .s-1b .section-title { border-left-color: var(--c1b); color: var(--c1b); }
+    .s-1c .section-title { border-left-color: var(--c1c); color: var(--c1c); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 14px;
+    }
+    .tbl {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .tbl-hdr {
+      padding: 8px 12px;
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .h-1a { background: var(--c1a); }
+    .h-1b { background: var(--c1b); }
+    .h-1c { background: var(--c1c); }
+    .h-m  { background: var(--accent); }
+    .tbl-hdr span { font-size: 11px; font-weight: 500; opacity: 0.9; }
+    .cols { list-style: none; margin: 0; padding: 8px 12px; font-size: 12px; }
+    .cols li {
+      padding: 2px 0;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px dashed #e2e8f0;
+    }
+    .cols li:last-child { border-bottom: none; }
+    .k { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .t { color: var(--muted); font-size: 11px; }
+    .pk { color: #b45309; font-weight: 700; }
+    .fk { color: #0369a1; font-weight: 600; }
+    .uq { color: #15803d; font-weight: 600; }
+    .note {
+      max-width: 1440px;
+      margin: 0 auto;
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 13px;
+      color: #78350f;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>GrowerLink (FarmX Packages 1B &amp; 1C) — Physical ERD (22 Tables)</h1>
+      <p>PostgreSQL 16 + PostGIS (ST_AsMVT) + pg_trgm + unaccent · Capstone FIS – FPTU</p>
+    </div>
+    <div class="badges">
+      <span class="badge b-1a">Core 1A Plumbing (11)</span>
+      <span class="badge b-1b">Package 1B · Growers &amp; Spatial (6)</span>
+      <span class="badge b-1c">Package 1C · Contracts &amp; QR Custody (4)</span>
+      <span class="badge b-m">Mentor Hard Problem #1 (1)</span>
+    </div>
+  </header>
+
+  <section class="section s-1b">
+    <h2 class="section-title">Package 1B — Grower &amp; Spatial Plot Register (6 Tables)</h2>
+    <div class="grid">
+      <div class="tbl">
+        <div class="tbl-hdr h-1b">cooperatives <span>HTX</span></div>
+        <ul class="cols">
+          <li><span class="k pk">PK id</span><span class="t">uuid</span></li>
+          <li><span class="k fk">FK tenant_id, region_id</span><span class="t">uuid</span></li>
+          <li><span class="k uq">UQ code, tax_id</span><span class="t">varchar(30)</span></li>
+          <li><span class="k">name, representative_name, phone</span><span class="t">varchar</span></li>
+          <li><span class="k">status, version, is_deleted</span><span class="t">audit</span></li>
+        </ul>
+      </div>
+      <div class="tbl">
+        <div class="tbl-hdr h-1b">growers <span>Fixed ID + Vi Fuzzy</span></div>
+        <ul class="cols">
+          <li><span class="k pk">PK id</span><span class="t">uuid</span></li>
+          <li><span class="k fk">FK user_id, coop_id, region_id, field_officer_id</span><span class="t">uuid</span></li>
+          <li><span class="k uq">UQ grower_code, qr_code (FXG1)</span><span class="t">cross-team</span></li>
+          <li><span class="k">full_name, normalized_name (GIN trgm)</span><span class="t">vi dedup</span></li>
+          <li><span class="k uq">national_id_enc, UQ national_id_hash</span><span class="t">AES/SHA</span></li>
+          <li><span class="k">phone, bank_account_enc, has_smartphone</span><span class="t">profile</span></li>
+          <li><span class="k">legal_status, status, entered_on_behalf_by</span><span class="t">state</span></li>
+          <li><span class="k uq">UQ idempotency_key</span><span class="t">offline sync</span></li>
+        </ul>
+      </div>
+      <div class="tbl">
+        <div class="tbl-hdr h-1b">duplicate_exceptions <span>NFR Dedup</span></div>
+        <ul class="cols">
+          <li><span class="k pk">PK id</span><span class="t">uuid</span></li>
+          <li><span class="k fk">FK candidate_grower_id, matched_grower_id</span><span class="t">uuid</span></li>
+          <li><span class="k">match_type, similarity_score</span><span class="t">numeric(4,3)</span></li>
+          <li><span class="k">reason, status (PENDING/APPROVED/REJECTED)</span><span class="t">workflow</span></li>
+          <li><span class="k fk">FK requested_by, reviewed_by</span><span class="t">uuid</span></li>
+        </ul>
+      </div>
+      <div class="tbl">
+        <div class="tbl-hdr h-1b">plots <span>PostGIS + MVT 5k &lt; 3s</span></div>
+        <ul class="cols">
+          <li><span class="k pk">PK id</span><span class="t">uuid</span></li>
+          <li><span class="k fk">FK grower_id, coop_id, region_id</span><span class="t">uuid</span></li>
+          <li><span class="k uq">UQ plot_code (PLT-...)</span><span class="t">cross-team</span></li>
+          <li><span class="k">land_doc_number, land_tenure_type</span><span class="t">legal</span></li>
+          <li><span class="k">declared_area_ha, measured_area_ha</span><span class="t">numeric</span></li>
+          <li><span class="k">geom (4326), geom_3857 (GIST MVT), centroid</span><span class="t">PostGIS</span></li>
+          <li><span class="k">capture_method, overlap_status, status</span><span class="t">state</span></li>
+          <li><span class="k uq">UQ idempotency_key</span><span class="t">offline sync</span></li>
+        </ul>
+      </div>
+      <div class="tbl">
+        <div class="tbl-hdr h-1b">plot_overlap_exceptions <span>NFR Overlap</span></div>
+        <ul class="cols">
+          <li><span class="k pk">PK id</span><span class="t">uuid</span></li>
+          <li><span class="k fk">FK plot_id, conflicting_plot_id</span><span class="t">uuid</span></li>
+          <li><span class="k">overlap_area_ha, overlap_pct</span><span class="t">numeric</span></li>
+          <li><span class="k">reason, status (PENDING/APPROVED/REJECTED)</span><span class="t">workflow</span></li>
+          <li><span class="k fk">FK requested_by, reviewed_by</span><span class="t">uuid</span></li>
+        </ul>
+      </div>
+      <div class="tbl">
+        <div class="tbl-hdr h-1b">field_visits <span>Verification</span></div>
+        <ul class="cols">
+          <li><span class="k pk">PK id</span><span class="t">uuid</span></li>
+          <li><span class="k fk">FK field_officer_id, grower_id, plot_id</span><span class="t">uuid</span></li>
+          <li><span class="k">visited_at, gps_point (Point 4326)</span><span class="t">GIS</span></li>
+          <li><span class="k">verification_result, notes</span><span class="t">status</span></li>
+          <li><span class="k uq">UQ idempotency_key</span><span class="t">offline sync</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section s-1c">
+    <h2 class="section-title">Package 1C — Contracts, QR Input Custody, Advances &amp; Mid-Season Handovers (5 Tables)</h2>
+    <div class="grid">
+      <div class="tbl">
+        <div class="tbl-hdr h-1c">contracts <span>Seasonal Offtake</span></div>
+        <ul class="cols">
+          <li><span class="k pk">PK id</span><span class="t">uuid</span></li>
+          <li><span class="k fk">FK grower_id, plot_id, coop_id</span><span class="t">uuid</span></li>
+          <li><span class="k uq">UQ contract_no</span><span class="t">varchar(40)</span></li>
+          <li><span class="k">season_code, crop_code, committed_tons</span><span class="t">volume</span></li>
+          <li><span class="k">unit_price, advance_limit, valid_from/to</span><span class="t">terms</span></li>
+          <li><span class="k">status, approved_by, version, is_deleted</span><span class="t">state</span></li>
+        </ul>
+      </div>
+      <div class="tbl">
+        <div class="tbl-hdr h-m">contract_handovers <span>Mentor Hard #1</span></div>
+        <ul class="cols">
+          <li><span class="k pk">PK id</span><span class="t">uuid</span></li>
+          <li><span class="k fk">FK contract_id, plot_id, new_contract_id</span><span class="t">uuid</span></li>
+          <li><span class="k fk">FK from_grower_id, to_grower_id</span><span class="t">uuid</span></li>
+          <li><span class="k">handover_type (TRANSFER/SUBLEASE/TAKEOVER)</span><span class="t">rule</span></li>
+          <li><span class="k">frozen_advance_amount, transferred_advance_amount</span><span class="t">debt</span></li>
+          <li><span class="k">reason, effective_date, status, approved_by</span><span class="t">audit</span></li>
+        </ul>
+      </div>
+      <div class="tbl">
+        <div class="tbl-hdr h-1c">input_lots <span>QR ISO/IEC 18004</span></div>
+        <ul class="cols">
+          <li><span class="k pk">PK id</span><span class="t">uuid</span></li>
+          <li><span class="k fk">FK input_id, warehouse_org_unit_id, issued_by</span><span class="t">uuid</span></li>
+          <li><span class="k uq">UQ lot_code, qr_code (FXL1, no PII)</span><span class="t">cross-team</span></li>
+          <li><span class="k">qty_issued, qty_remaining, unit_price</span><span class="t">stock</span></li>
+          <li><span class="k">manufactured_date, expiry_date, status</span><span class="t">state</span></li>
+        </ul>
+      </div>
+      <div class="tbl">
+        <div class="tbl-hdr h-1c">custody_handovers <span>3-Hop QR Chain</span></div>
+        <ul class="cols">
+          <li><span class="k pk">PK id</span><span class="t">uuid</span></li>
+          <li><span class="k fk">FK lot_id, parent_handover_id, contract_id</span><span class="t">uuid</span></li>
+          <li><span class="k fk">FK from_actor_id, to_coop_id, to_grower_id</span><span class="t">actors</span></li>
+          <li><span class="k">handover_stage (WH->COOP / COOP->GRW)</span><span class="t">stage</span></li>
+          <li><span class="k">quantity, unit_price, total_value</span><span class="t">amount</span></li>
+          <li><span class="k">qr_scanned_value, confirmed_by, confirmed_at</span><span class="t">3-tap</span></li>
+          <li><span class="k uq">gps_lat/lng, UQ idempotency_key</span><span class="t">offline</span></li>
+        </ul>
+      </div>
+      <div class="tbl">
+        <div class="tbl-hdr h-1c">advances <span>Tied to Custody</span></div>
+        <ul class="cols">
+          <li><span class="k pk">PK id</span><span class="t">uuid</span></li>
+          <li><span class="k fk">FK contract_id, grower_id, custody_handover_id</span><span class="t">uuid</span></li>
+          <li><span class="k uq">UQ advance_no</span><span class="t">varchar(40)</span></li>
+          <li><span class="k">advance_type (INPUT_CREDIT / CASH)</span><span class="t">type</span></li>
+          <li><span class="k">principal_amount, remaining_amount</span><span class="t">numeric</span></li>
+          <li><span class="k">status (ACTIVE / FROZEN_HANDOVER / SETTLED)</span><span class="t">state</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2 class="section-title">Core 1A — Platform, Org Tree, Master Data &amp; Security Plumbing (11 Tables)</h2>
+    <div class="grid">
+      <div class="tbl"><div class="tbl-hdr h-1a">tenants <span>Config</span></div><ul class="cols"><li><span class="k pk">PK id</span><span class="t">uuid</span></li><li><span class="k uq">UQ code, name</span><span class="t">varchar</span></li><li><span class="k">overlap_tolerance_pct (2%), fuzzy_dedup_threshold (0.8)</span><span class="t">NFR</span></li></ul></div>
+      <div class="tbl"><div class="tbl-hdr h-1a">org_units <span>Tree</span></div><ul class="cols"><li><span class="k pk">PK id</span><span class="t">uuid</span></li><li><span class="k fk">FK tenant_id, parent_id</span><span class="t">tree</span></li><li><span class="k">unit_type (COMPANY..AREA), code, name</span><span class="t">org</span></li></ul></div>
+      <div class="tbl"><div class="tbl-hdr h-1a">roles &amp; users &amp; user_role_scopes <span>RBAC+Geo</span></div><ul class="cols"><li><span class="k">roles (6 roles + permissions JSONB)</span><span class="t">RBAC</span></li><li><span class="k">users (JWT + OTP phone + consent_nd13)</span><span class="t">Auth</span></li><li><span class="k">user_role_scopes (scope_level + org_unit_ids[])</span><span class="t">Geo</span></li></ul></div>
+      <div class="tbl"><div class="tbl-hdr h-1a">crops_and_varieties &amp; input_catalog &amp; price_lists <span>MDM</span></div><ul class="cols"><li><span class="k">crops_and_varieties (Passion/Dragon/Pineapple)</span><span class="t">crops</span></li><li><span class="k">input_catalog (SEEDLING / FERTILISER)</span><span class="t">inputs</span></li><li><span class="k">price_lists (region, crop, grade, price)</span><span class="t">prices</span></li></ul></div>
+      <div class="tbl"><div class="tbl-hdr h-1a">notifications &amp; attachments &amp; audit_logs <span>Ops</span></div><ul class="cols"><li><span class="k">notifications (SMS / APP)</span><span class="t">alert</span></li><li><span class="k">attachments (ID/Land docs + GPS photos)</span><span class="t">docs</span></li><li><span class="k">audit_logs (before/after JSONB, immutable)</span><span class="t">audit</span></li></ul></div>
+    </div>
+  </section>
+
+  <div class="note">
+    <strong>PostGIS Performance &amp; Cross-Team Contract:</strong> Hàm <code>get_plots_mvt(z, x, y, p_tenant_id)</code> sinh Vector Tiles nhị phân (<code>ST_AsMVT</code>) trên cột <code>geom_3857</code> có chỉ mục GIST để render <strong>5.000 thửa đất &lt; 3 giây</strong>. Ba mã <code>grower_code</code>, <code>plot_code</code> và <code>input_lots.qr_code</code> được cố định để các gói <code>1D</code>/<code>1E</code> tích hợp.
+  </div>
+</body>
+</html>
