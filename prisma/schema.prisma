@@ -1,0 +1,15 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Physical schema (22 tables + PostGIS + unaccent + pg_trgm) lives in:
+//   docker/init/01_schema.sql
+// After starting PostgreSQL (`npm run db:up`), run:
+//   npm run prisma:pull && npm run prisma:generate
+// For PostGIS spatial queries (ST_Intersects, ST_AsMVT, ST_Area) and Vietnamese
+// fuzzy matching (normalize_vi_text, similarity), use prisma.$queryRaw.
