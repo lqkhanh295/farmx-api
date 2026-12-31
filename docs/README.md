@@ -2,7 +2,8 @@
 
 > **Nguồn sự thật duy nhất (Single Source of Truth)** cho phạm vi **FarmX Packages 1B & 1C** (+ Core 1A nền tảng). Mọi PR trên `farmx-api`, `farmx-web`, `farmx-mobile` bắt buộc tuân thủ các bất biến nghiệp vụ dưới đây.
 
-## 1. Kiến trúc & Bất biến Nghiệp vụ (`docs/architecture/`)
+## 1. Kiến trúc, Developer Handbook & Bất biến Nghiệp vụ (`docs/architecture/`)
+- **[Developer Handbook: Giải thích 6 Luồng, 22 Bảng DB & Code Mẫu (NestJS + PostGIS)](GrowerLink_Developer_Handbook_Flows_DB_Code.md)** *(Đọc đầu tiên!)*
 - [Phân quyền RBAC, Geographic Scope & Bảo mật NĐ 13](architecture/access-control-and-scopes.md)
 - [Hồ sơ Nông hộ Pháp lý & Chống trùng Tiếng Việt (Fuzzy Dedup)](architecture/grower-deduplication.md)
 - [Bản đồ Thửa đất PostGIS, Chồng lấn & Vector Tiles (MVT)](architecture/spatial-plots-and-mvt.md)
