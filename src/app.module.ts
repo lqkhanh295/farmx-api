@@ -7,6 +7,8 @@ import { AuthCommonModule } from './common/auth/auth-common.module.js';
 import { PrismaModule } from './common/prisma/prisma.module.js';
 import { RedisModule } from './common/redis/redis.module.js';
 import { HealthController } from './health/health.controller.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { UsersModule } from './modules/users/users.module.js';
 
 @Module({
   imports: [
@@ -15,6 +17,8 @@ import { HealthController } from './health/health.controller.js';
     PrismaModule,
     RedisModule,
     AuthCommonModule,
+    AuthModule,
+    UsersModule,
   ],
   controllers: [AppController, HealthController],
   providers: [AppService],
