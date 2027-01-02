@@ -6,6 +6,17 @@
 
 ---
 
+## Sprint 1 · PR 1 — Cross-Team IDs & QR Generator (`SCRUM-1705`, `1765`, `1766`, `1767`, `1768`, `1830`) — 02/01/2027
+
+| Hạng mục | Kết quả | Ghi chú |
+| :--- | :--- | :--- |
+| **NestJS Build (`npm run build`)** | **PASS (`exit code 0`)** | `IdentifiersModule` & `IdentifierGeneratorService` compile sạch trên Node 24 |
+| **Vitest Unit Tests (`identifier-generator.service.spec.ts`)** | **PASS (3/3)** | Kiểm tra regex `GRW`/`PLT`/`LOT`, CRC16 `FXL1`, zero-PII `FXG1`/`FXL1`, `pg_advisory_xact_lock` |
+
+- **Chưa kiểm chứng:** Chưa chạy integration concurrency test song song trên PostgreSQL 16 thật (chờ `docker compose up`).
+
+---
+
 ## Baseline Phạm vi GrowerLink 1B+1C & Schema 22 Bảng — 30/12/2026
 
 | Hạng mục | Kết quả | Ghi chú |
