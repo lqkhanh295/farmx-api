@@ -6,6 +6,28 @@
 
 ---
 
+## Sprint 1 · PR 5 — Org Units CRUD & Recursive CTE (`SCRUM-1707`, `1769`, `1772`) — 02/01/2027
+
+| Hạng mục | Kết quả | Ghi chú |
+| :--- | :--- | :--- |
+| **NestJS Build (`npm run build`)** | **PASS (`exit code 0`)** | `OrgModule` (`GET/POST/PATCH/DELETE /org-units`, `GET /org-units/:id/descendants`) |
+| **Vitest Unit Tests (`org-units.service.spec.ts`)** | **PASS (3/3)** | Kiểm tra phân cấp 5 tầng, truy vấn CTE đệ quy theo `depth`, chặn xóa mềm khi còn node con |
+
+- **Chưa kiểm chứng:** Chưa chạy integration query CTE 5 tầng trên PostgreSQL 16 thật.
+
+---
+
+## Sprint 1 · PR 2 — RBAC 6 Vai trò & Geographic Scope Guards (`SCRUM-1718`, `1804`, `1805`) — 02/01/2027
+
+| Hạng mục | Kết quả | Ghi chú |
+| :--- | :--- | :--- |
+| **NestJS Build (`npm run build`)** | **PASS (`exit code 0`)** | `AuthCommonModule`, `JwtAuthGuard`, `PermissionsGuard`, `GeographicScopeGuard` |
+| **Vitest Unit Tests (`rbac-and-scope.guards.spec.ts`)** | **PASS (3/3)** | Kiểm tra phân quyền 6 vai trò RBAC, CTE mở rộng vùng trồng & chặn truy cập chéo vùng/HTX (`403`) |
+
+- **Chưa kiểm chứng:** Chưa chạy E2E matrix trên DB thật có dữ liệu `user_role_scopes` & `org_units` nhiều cấp.
+
+---
+
 ## Baseline Phạm vi GrowerLink 1B+1C & Schema 22 Bảng — 30/12/2026
 
 | Hạng mục | Kết quả | Ghi chú |
