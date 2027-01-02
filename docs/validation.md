@@ -6,6 +6,17 @@
 
 ---
 
+## Sprint 1 · PR 2 — RBAC 6 Vai trò & Geographic Scope Guards (`SCRUM-1718`, `1804`, `1805`) — 02/01/2027
+
+| Hạng mục | Kết quả | Ghi chú |
+| :--- | :--- | :--- |
+| **NestJS Build (`npm run build`)** | **PASS (`exit code 0`)** | `AuthCommonModule`, `JwtAuthGuard`, `PermissionsGuard`, `GeographicScopeGuard` |
+| **Vitest Unit Tests (`rbac-and-scope.guards.spec.ts`)** | **PASS (3/3)** | Kiểm tra phân quyền 6 vai trò RBAC, CTE mở rộng vùng trồng & chặn truy cập chéo vùng/HTX (`403`) |
+
+- **Chưa kiểm chứng:** Chưa chạy E2E matrix trên DB thật có dữ liệu `user_role_scopes` & `org_units` nhiều cấp.
+
+---
+
 ## Baseline Phạm vi GrowerLink 1B+1C & Schema 22 Bảng — 30/12/2026
 
 | Hạng mục | Kết quả | Ghi chú |
