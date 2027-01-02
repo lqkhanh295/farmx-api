@@ -6,6 +6,17 @@
 
 ---
 
+## Sprint 1 · PR 4 — Mobile OTP (Redis 5m, 3/15m) & Consent NĐ 13 (`SCRUM-1716`, `1803`, `1801`) — 02/01/2027
+
+| Hạng mục | Kết quả | Ghi chú |
+| :--- | :--- | :--- |
+| **NestJS Build (`npm run build`)** | **PASS (`exit code 0`)** | `OtpService` + endpoints `/auth/otp/request`, `/auth/otp/verify`, `/auth/consent-nd13` |
+| **Vitest Unit Tests (`otp.service.spec.ts`)** | **PASS (3/3)** | Kiểm tra Redis TTL 300s, rate limit 3 lần/15p (`429`), chống brute-force OTP & lưu `consent_nd13`/`consent_at` |
+
+- **Chưa kiểm chứng:** Chưa kết nối SMS Gateway thật (dev/test trả `devOtp` khi `NODE_ENV !== 'production'`).
+
+---
+
 ## Sprint 1 · PR 3 — Auth JWT + Lockout 5 Lần Sai & Users CRUD (`SCRUM-1715`, `1797`, `1798`, `1799`) — 02/01/2027
 
 | Hạng mục | Kết quả | Ghi chú |
